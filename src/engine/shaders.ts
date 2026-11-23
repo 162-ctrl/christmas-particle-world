@@ -106,6 +106,37 @@ export const starFrag = /* glsl */ `
   }
 `;
 
+/** 场景装饰粒子（圣诞树的松枝彩灯、星球表面、星旋臂、礼物盒棱线） */
+export const decorVert = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  attribute vec3 aColor;
+  attribute float aSize;
+  attribute float aRand;
+  varying vec3 vColor;
+  varying float vA;
+  void main(){
+    vColor = aColor;
+    vA = 0.74 + 0.26 * sin(uTime * 1.6 + aRand * 36.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = clamp(aSize * uPixelRatio * 46.0 / max(1.0, -mv.z), 1.0, 9.0 * uPixelRatio);
+  }
+`;
+
+export const decorFrag = /* glsl */ `
+  varying vec3 vColor;
+  varying float vA;
+  void main(){
+    vec2 pc = gl_PointCoord - 0.5;
+    float d = length(pc) * 2.0;
+    if (d > 1.0) discard;
+    float a = exp(-d * d * 7.0);
+    // 粒子重叠很多，需要逐点压暗，否则叠加后会糊成白色
+    gl_FragColor = vec4(vColor * 0.78, a * vA);
+  }
+`;
+
 /** 飘雪 */
 export const snowVert = /* glsl */ `
   uniform float uTime;

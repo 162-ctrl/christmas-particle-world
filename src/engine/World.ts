@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ParticlePhoto, easeInOutCubic, easeOutExpo } from './ParticlePhoto';
-import { starVert, starFrag, snowVert, snowFrag } from './shaders';
+import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
+import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 
 export interface SlotEntry {
   id: string;
@@ -42,6 +43,9 @@ export class ParticleWorld {
   private fpsCb?: (fps: number) => void;
   private disposed = false;
   private handZoom: number | null = null;
+  private camTarget: number | null = null;
+  private sceneId: SceneId = 'free';
+  private decor: { points: THREE.Points; mat: THREE.ShaderMaterial } | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
     this.fpsCb = opts.onFps;
@@ -95,7 +99,56 @@ export class ParticleWorld {
     this.scene.add(snow.points);
 
     window.addEventListener('resize', this.onResize);
+    this.setScene('free');
     this.tick();
+  }
+
+  /* ---------------------------- 场景 ---------------------------- */
+  get currentScene(): SceneId {
+    return this.sceneId;
+  }
+
+  setScene(id: SceneId): void {
+    this.sceneId = id;
+    this.buildDecor(id);
+    this.layout();
+    const cam = SCENES.find((s) => s.id === id)?.camera;
+    if (cam) {
+      this.camTarget = cam;
+      window.setTimeout(() => {
+        this.camTarget = null;
+      }, 1600);
+    }
+  }
+
+  private buildDecor(id: SceneId): void {
+    if (this.decor) {
+      this.scene.remove(this.decor.points);
+      this.decor.points.geometry.dispose();
+      this.decor.mat.dispose();
+      this.decor = null;
+    }
+    const set = sceneDecor(id);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(set.positions, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(set.colors, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(set.sizes, 1));
+    geo.setAttribute('aRand', new THREE.BufferAttribute(set.seeds, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.renderer.getPixelRatio() },
+      },
+      vertexShader: decorVert,
+      fragmentShader: decorFrag,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.decor = { points, mat };
   }
 
   /* --------------------------- 内容同步 ---------------------------- */
@@ -155,12 +208,10 @@ export class ParticleWorld {
       return;
     }
 
-    const step = Math.min(0.62, (Math.PI * 0.78) / Math.max(1, n - 1));
-    const radius = 13;
     this.slots.forEach((s, i) => {
-      const a = (i - (n - 1) / 2) * step;
-      s.targetPos.set(Math.sin(a) * radius, 0, Math.cos(a) * radius - radius + 1.2);
-      s.targetScale = n === 1 ? 1 : 0.78;
+      const t = slotTransform(this.sceneId, i, n);
+      s.targetPos.set(t.x, t.y, t.z);
+      s.targetScale = t.scale;
       s.targetOpacity = 1;
     });
   }
@@ -344,6 +395,7 @@ export class ParticleWorld {
     const pr = this.renderer.getPixelRatio();
     this.starsMat.uniforms.uPixelRatio.value = pr;
     this.snowMat.uniforms.uPixelRatio.value = pr;
+    if (this.decor) this.decor.mat.uniforms.uPixelRatio.value = pr;
     for (const s of this.slots) s.photo.material.uniforms.uPixelRatio.value = pr;
   };
 
@@ -355,6 +407,7 @@ export class ParticleWorld {
 
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
+    if (this.decor) this.decor.mat.uniforms.uTime.value = now;
 
     const k = Math.min(1, dt * 3.4);
     for (const s of this.slots) {
@@ -371,10 +424,11 @@ export class ParticleWorld {
     }
 
     this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);
-    if (this.handZoom !== null) {
+    const zoomTarget = this.camTarget ?? this.handZoom;
+    if (zoomTarget !== null) {
       const dir = this.camera.position.clone().sub(this.controls.target);
       const len = dir.length();
-      const next = len + (this.handZoom - len) * 0.09;
+      const next = len + (zoomTarget - len) * 0.09;
       this.camera.position.copy(this.controls.target).addScaledVector(dir.normalize(), next);
     }
     this.controls.update();
@@ -399,6 +453,11 @@ export class ParticleWorld {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
     this.controls.dispose();
+    if (this.decor) {
+      this.decor.points.geometry.dispose();
+      this.decor.mat.dispose();
+      this.decor = null;
+    }
     for (const s of this.slots) s.photo.dispose();
     this.slots = [];
     this.composer.dispose();

@@ -1,0 +1,353 @@
+/**
+ * scenes.ts — 五种场景：圣诞粒子树 / 照片星球 / 星空回忆 / 礼物盒 / 自由空间
+ * 每个场景 = 照片的摆放规则 + 一层装饰粒子（也是真实粒子，不是贴图）。
+ */
+
+export type SceneId = 'tree' | 'planet' | 'galaxy' | 'gift' | 'free';
+
+export interface SceneDef {
+  id: SceneId;
+  name: string;
+  hint: string;
+  camera: number;
+}
+
+export const SCENES: SceneDef[] = [
+  { id: 'tree', name: '圣诞树', hint: '照片挂在树上，围成一圈', camera: 19 },
+  { id: 'planet', name: '照片星球', hint: '照片铺满星球表面', camera: 22 },
+  { id: 'galaxy', name: '星空回忆', hint: '照片沿着星旋臂散开', camera: 24 },
+  { id: 'gift', name: '礼物盒', hint: '照片贴着礼盒的六个面', camera: 20 },
+  { id: 'free', name: '自由空间', hint: '照片排成一条弧线，随手排列', camera: 15.5 },
+];
+
+export interface SlotTransform {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  /** 绕 Y 轴朝向，弧度 */
+  yaw: number;
+}
+
+export interface DecorSet {
+  positions: Float32Array;
+  colors: Float32Array;
+  sizes: Float32Array;
+  /** 每个点独立闪烁相位 */
+  seeds: Float32Array;
+}
+
+const TAU = Math.PI * 2;
+
+/** 有些场景整体绕 X 轴倾斜，避免看成一条扁平的线 */
+export function sceneTilt(scene: SceneId): number {
+  if (scene === 'galaxy') return 0.46;
+  if (scene === 'planet') return 0.28;
+  return 0;
+}
+
+function tiltXYZ(tilt: number, x: number, y: number, z: number): [number, number, number] {
+  if (!tilt) return [x, y, z];
+  const c = Math.cos(tilt);
+  const s = Math.sin(tilt);
+  return [x, y * c - z * s, y * s + z * c];
+}
+
+function rand(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+/* ------------------------------ 照片摆放 ------------------------------ */
+
+function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
+  const n = Math.max(1, count);
+  const t = (index + 0.5) / n;
+
+  switch (scene) {
+    case 'tree': {
+      // 圆锥螺旋，从树底绕到树顶
+      const angle = t * TAU * 2.15 + 0.6;
+      // 贴在树冠表面，像挂在树上的小相框
+      const radius = 3.35 * (1 - t * 0.93) * 1.04;
+      return {
+        x: Math.sin(angle) * radius,
+        y: -3.45 + t * 6.9,
+        z: Math.cos(angle) * radius,
+        scale: 0.34,
+        yaw: angle,
+      };
+    }
+    case 'planet': {
+      // 斐波那契球面，照片朝外贴在球壳上
+      const phi = Math.acos(1 - 2 * t);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * index;
+      const r = 6.1;
+      const x = Math.sin(phi) * Math.cos(theta) * r;
+      const y = Math.cos(phi) * r * 0.92;
+      const z = Math.sin(phi) * Math.sin(theta) * r;
+      return { x, y, z, scale: 0.3, yaw: Math.atan2(x, z) };
+    }
+    case 'galaxy': {
+      // 两条旋臂
+      const arm = index % 2 === 0 ? 0 : Math.PI;
+      const r = 3.2 + (index / n) * 6.4;
+      const theta = arm + r * 0.62 + rand(-0.12, 0.12);
+      return {
+        x: Math.cos(theta) * r,
+        y: rand(-0.7, 0.7) + (r < 4.5 ? 0.5 : 0),
+        z: Math.sin(theta) * r * 0.86,
+        scale: 0.28,
+        yaw: Math.atan2(Math.cos(theta), Math.sin(theta)),
+      };
+    }
+    case 'gift': {
+      // 立方体六个面
+      const face = index % 6;
+      const side = 6.4;
+      const u = rand(-0.36, 0.36) * side;
+      const v = rand(-0.36, 0.36) * side;
+      const h = side * 0.5;
+      const base = [
+        { x: u, y: v, z: h, yaw: 0 },
+        { x: u, y: v, z: -h, yaw: Math.PI },
+        { x: h, y: v, z: u, yaw: Math.PI / 2 },
+        { x: -h, y: v, z: u, yaw: -Math.PI / 2 },
+        { x: u, y: h, z: v, yaw: 0 },
+        { x: u, y: -h, z: v, yaw: 0 },
+      ][face];
+      return { ...base, scale: 0.26, yaw: base.yaw + Math.PI };
+    }
+    default: {
+      // 自由空间：一条缓慢展开的弧
+      const step = Math.min(0.62, (Math.PI * 0.8) / Math.max(1, n - 1));
+      const a = (index - (n - 1) / 2) * step;
+      const radius = 13;
+      return {
+        x: Math.sin(a) * radius,
+        y: 0,
+        z: Math.cos(a) * radius - radius + 1.2,
+        scale: n === 1 ? 1 : 0.78,
+        yaw: -a,
+      };
+    }
+  }
+}
+
+/* ------------------------------ 装饰粒子 ------------------------------ */
+
+export function slotTransform(scene: SceneId, index: number, count: number): SlotTransform {
+  const raw = slotRaw(scene, index, count);
+  const [x, y, z] = tiltXYZ(sceneTilt(scene), raw.x, raw.y, raw.z);
+  return { ...raw, x, y, z };
+}
+
+function push(
+  out: { p: number[]; c: number[]; s: number[]; z: number[] },
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  g: number,
+  b: number,
+  size: number,
+  seed: number,
+): void {
+  out.p.push(x, y, z);
+  out.c.push(r, g, b);
+  out.s.push(size);
+  out.z.push(seed);
+}
+
+function pack(out: { p: number[]; c: number[]; s: number[]; z: number[] }): DecorSet {
+  return {
+    positions: new Float32Array(out.p),
+    colors: new Float32Array(out.c),
+    sizes: new Float32Array(out.s),
+    seeds: new Float32Array(out.z),
+  };
+}
+
+function treeDecor(): DecorSet {
+  const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
+  const N = 6800;
+  for (let i = 0; i < N; i++) {
+    const t = Math.pow(Math.random(), 0.72);
+    const y = -3.6 + t * 7.2;
+    // 分层树形：让轮廓有松枝的起伏，而不是光滑圆锥
+    const tier = 0.8 + 0.2 * Math.sin(t * 26.0 + 1.2);
+    const maxR = 3.35 * (1 - t * 0.93) * tier;
+    const a = Math.random() * TAU;
+    const depth = Math.sqrt(Math.random());
+    const r = maxR * depth;
+    const front = depth;
+    const light = Math.random();
+    if (light < 0.055) {
+      // 暖色彩灯
+      const warm = Math.random();
+      push(out, Math.cos(a) * r, y, Math.sin(a) * r,
+        1.0, 0.72 + warm * 0.22, 0.32 + warm * 0.3, 2.2 + front * 2.0, Math.random());
+    } else if (light < 0.085) {
+      // 少量彩色挂饰
+      const c = [
+        [1.0, 0.34, 0.4],
+        [0.42, 0.78, 1.0],
+        [1.0, 0.55, 0.9],
+      ][(Math.random() * 3) | 0];
+      push(out, Math.cos(a) * r, y, Math.sin(a) * r, c[0], c[1], c[2], 2.6, Math.random());
+    } else {
+      // 松枝：冷绿，越靠外越暗
+      const shade = 0.2 + 0.62 * front;
+      push(out, Math.cos(a) * r, y, Math.sin(a) * r,
+        0.07 * shade, 0.6 * shade, 0.34 * shade, 1.1 + front * 1.3, Math.random());
+    }
+  }
+  // 树顶星
+  for (let i = 0; i < 260; i++) {
+    const a = Math.random() * TAU;
+    const rr = Math.pow(Math.random(), 0.6) * 0.62;
+    push(out, Math.cos(a) * rr, 3.8 + Math.sin(a) * rr * 0.8, Math.sin(a) * rr,
+      1.0, 0.86, 0.55, 1.6 + Math.random() * 2.2, Math.random());
+  }
+  return pack(out);
+}
+
+function planetDecor(): DecorSet {
+  const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
+  const R = 6.1;
+  const N = 4800;
+  for (let i = 0; i < N; i++) {
+    const phi = Math.acos(1 - 2 * Math.random());
+    const theta = Math.random() * TAU;
+    const rr = R * (1 + rand(-0.012, 0.012));
+    const x = Math.sin(phi) * Math.cos(theta) * rr;
+    const y = Math.cos(phi) * rr * 0.92;
+    const z = Math.sin(phi) * Math.sin(theta) * rr;
+    const band = 0.5 + 0.5 * Math.sin(y * 1.6 + theta * 0.4);
+    push(out, x, y, z,
+      0.16 + 0.28 * band, 0.34 + 0.4 * band, 0.62 + 0.3 * band,
+      1.2 + Math.random() * 1.1, Math.random());
+  }
+  // 行星环
+  for (let i = 0; i < 2600; i++) {
+    const a = Math.random() * TAU;
+    const r = 8.2 + rand(-0.75, 0.75);
+    push(out, Math.cos(a) * r, rand(-0.28, 0.28), Math.sin(a) * r,
+      0.72, 0.62, 0.5, 1.1 + Math.random() * 0.9, Math.random());
+  }
+  return pack(out);
+}
+
+function galaxyDecor(): DecorSet {
+  const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
+  const arms = 2;
+  const N = 6200;
+  for (let i = 0; i < N; i++) {
+    const arm = (Math.random() * arms) | 0;
+    const r = 1.2 + Math.pow(Math.random(), 0.6) * 10.5;
+    const theta = (arm / arms) * TAU + r * 0.62 + rand(-0.16, 0.16);
+    const spread = 0.18 + r * 0.055;
+    const x = Math.cos(theta) * r + rand(-spread, spread);
+    const z = Math.sin(theta) * r + rand(-spread, spread);
+    const y = rand(-0.42, 0.42) * (1 - Math.min(1, r / 12)) + rand(-0.1, 0.1);
+    const warm = Math.max(0, 1 - r / 5.2);
+    push(out, x, y, z,
+      0.32 + 0.62 * warm, 0.36 + 0.42 * warm, 0.72 - 0.18 * warm,
+      0.9 + Math.random() * 1.3, Math.random());
+  }
+  // 核心
+  for (let i = 0; i < 1400; i++) {
+    const rr = Math.pow(Math.random(), 2) * 1.5;
+    const a = Math.random() * TAU;
+    const p = Math.acos(1 - 2 * Math.random());
+    push(out, Math.sin(p) * Math.cos(a) * rr, Math.cos(p) * rr * 0.5, Math.sin(p) * Math.sin(a) * rr,
+      1.0, 0.86, 0.6, 1.4 + Math.random() * 1.4, Math.random());
+  }
+  return pack(out);
+}
+
+function giftDecor(): DecorSet {
+  const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
+  const side = 6.4;
+  const h = side * 0.5;
+  const N = 5200;
+  // 立方体十二条棱 + 面内稀疏粒子
+  for (let i = 0; i < N; i++) {
+    const edge = i % 12;
+    const along = Math.random() * 2 - 1;
+    const sign = Math.random() < 0.5 ? -1 : 1;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    if (edge < 4) {
+      x = along * h;
+      y = sign * h;
+      z = edge % 2 === 0 ? h : -h;
+    } else if (edge < 8) {
+      y = along * h;
+      x = sign * h;
+      z = edge % 2 === 0 ? h : -h;
+    } else {
+      z = along * h;
+      x = sign * h;
+      y = edge % 2 === 0 ? h : -h;
+    }
+    const isRibbon = Math.abs(x) < 0.55 || Math.abs(z) < 0.55;
+    if (isRibbon) {
+      push(out, x, y, z, 1.0, 0.3, 0.34, 1.5 + Math.random(), Math.random());
+    } else {
+      const glow = 0.3 + Math.random() * 0.28;
+      push(out, x, y, z, glow, 0.72 * glow + 0.16, 0.42 * glow, 1.1 + Math.random() * 1.1, Math.random());
+    }
+  }
+  // 顶部蝴蝶结
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * TAU;
+    const rr = Math.pow(Math.random(), 0.7) * 1.5;
+    push(out, Math.cos(a) * rr * 1.4, h + 0.4 + Math.sin(a) * rr * 0.6, Math.sin(a) * rr * 1.4,
+      1.0, 0.72, 0.4, 1.3 + Math.random() * 1.3, Math.random());
+  }
+  return pack(out);
+}
+
+function freeDecor(): DecorSet {
+  const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
+  for (let i = 0; i < 2200; i++) {
+    const p = Math.acos(1 - 2 * Math.random());
+    const a = Math.random() * TAU;
+    const rr = 8 + Math.random() * 16;
+    push(out, Math.sin(p) * Math.cos(a) * rr, Math.cos(p) * rr * 0.7, Math.sin(p) * Math.sin(a) * rr,
+      0.3, 0.42, 0.72, 0.8 + Math.random(), Math.random());
+  }
+  return pack(out);
+}
+
+export function sceneDecor(scene: SceneId): DecorSet {
+  let set: DecorSet;
+  switch (scene) {
+    case 'tree':
+      set = treeDecor();
+      break;
+    case 'planet':
+      set = planetDecor();
+      break;
+    case 'galaxy':
+      set = galaxyDecor();
+      break;
+    case 'gift':
+      set = giftDecor();
+      break;
+    default:
+      set = freeDecor();
+  }
+  const tilt = sceneTilt(scene);
+  if (tilt) {
+    const p = set.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y, z] = tiltXYZ(tilt, p[i], p[i + 1], p[i + 2]);
+      p[i] = x;
+      p[i + 1] = y;
+      p[i + 2] = z;
+    }
+  }
+  return set;
+}

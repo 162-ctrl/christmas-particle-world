@@ -140,6 +140,44 @@ h1 em {
   max-width: calc(100vw - 24px);
 }
 
+.scenes {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(9, 14, 28, 0.62);
+  border: 1px solid rgba(160, 185, 255, 0.13);
+  backdrop-filter: blur(16px);
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.scenes::-webkit-scrollbar {
+  display: none;
+}
+
+button.scene {
+  padding: 7px 13px;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  border-radius: 9px;
+  background: transparent;
+  border-color: transparent;
+  color: rgba(220, 232, 255, 0.6);
+}
+
+button.scene:hover:not(:disabled) {
+  color: #fff3d6;
+  background: rgba(232, 197, 128, 0.1);
+}
+
+button.scene.active {
+  background: rgba(232, 197, 128, 0.16);
+  border-color: rgba(232, 197, 128, 0.42);
+  color: #ffeecb;
+}
+
 .tray {
   display: flex;
   gap: 10px;

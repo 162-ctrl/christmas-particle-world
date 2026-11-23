@@ -6,6 +6,7 @@ import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
 import { useHandControl, type GestureEvent } from './gestures/useHandControl';
 import { HAND_CONNECTIONS, type HandFrame } from './gestures/hands';
+import { SCENES, type SceneId } from './engine/scenes';
 
 interface Item {
   stored: StoredPhoto;
@@ -45,11 +46,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
+  const [scene, setScene] = useState<SceneId>('tree');
 
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const handTargetRef = useRef<string | null>(null);
   const focusedRef = useRef<string | null>(null);
+  const sceneRef = useRef<SceneId>('tree');
 
   itemsRef.current = items;
 
@@ -104,6 +107,8 @@ export default function App() {
 
     const world = new ParticleWorld(canvas, { onFps: setFps });
     worldRef.current = world;
+    // 世界的粒子系统刚创建时要立刻恢复当前场景（HMR / 重新挂载都不会丢）
+    world.setScene(sceneRef.current);
     let cancelled = false;
 
     void (async () => {
@@ -132,6 +137,11 @@ export default function App() {
   useEffect(() => {
     if (booted) syncWorld();
   }, [items, booted, syncWorld]);
+
+  useEffect(() => {
+    sceneRef.current = scene;
+    worldRef.current?.setScene(scene);
+  }, [scene, booted]);
 
   /* ---------------------------- 导入照片 ---------------------------- */
   const importFiles = useCallback(
@@ -426,6 +436,18 @@ export default function App() {
       </div>
 
       <div className="dock">
+        <div className="scenes">
+          {SCENES.map((s) => (
+            <button
+              key={s.id}
+              className={scene === s.id ? 'scene active' : 'scene'}
+              title={s.hint}
+              onClick={() => setScene(s.id)}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
         <div className="tray">
           {items.length === 0 && <span className="tray-empty">还没有照片</span>}
           {items.map((it) => (
