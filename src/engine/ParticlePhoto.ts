@@ -93,11 +93,11 @@ export class ParticlePhoto {
       aColor[i3 + 1] = srgbToLinear(s.g) * gain;
       aColor[i3 + 2] = srgbToLinear(s.b) * gain;
 
-      // --- 边缘径向淡出 ---
+      // --- 边缘溶解带：按到四条边的最近距离算，整圈都能碎成星尘 ---
       const dx = (s.nx - 0.5) * 2;
       const dy = (s.ny - 0.5) * 2;
-      const rad = Math.sqrt(dx * dx + dy * dy) / Math.SQRT2;
-      aEdge[i] = Math.min(1, Math.max(0, (1 - rad) / 0.78));
+      const edgeDist = Math.min(1 - Math.abs(dx), 1 - Math.abs(dy));
+      aEdge[i] = Math.min(1, Math.max(0, edgeDist / 0.4));
 
       const lum = (s.r * 0.299 + s.g * 0.587 + s.b * 0.114) / 255;
       aSize[i] = 0.72 + lum * 0.55 + Math.random() * 0.26;

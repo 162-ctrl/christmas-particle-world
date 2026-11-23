@@ -67,8 +67,9 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
     case 'tree': {
       // 圆锥螺旋，从树底绕到树顶
       const angle = t * TAU * 2.15 + 0.6;
-      // 贴在树冠表面，像挂在树上的小相框
-      const radius = 3.35 * (1 - t * 0.93) * 1.04;
+      // 贴在树冠外侧；照片多时不让它们挤在树干附近
+      const coneR = 3.35 * (1 - t * 0.93);
+      const radius = Math.max(1.7, coneR * 1.12);
       return {
         x: Math.sin(angle) * radius,
         y: -3.45 + t * 6.9,

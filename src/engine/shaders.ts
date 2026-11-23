@@ -50,8 +50,10 @@ export const photoVert = /* glsl */ `
     vColor = aColor;
     float twinkle = 0.82 + 0.18 * sin(t * 2.2 + seed * 5.0);
     vAlpha = mix(0.9, 0.78 * twinkle, 1.0 - m);
-    // 照片边缘径向淡出，避免生硬矩形
-    vAlpha *= mix(1.0, aEdge * aEdge * aEdge, m);
+    // 边缘不是整体淡出，而是按 aRand 随机剔除粒子：
+    // 照片边界会"碎成星尘"溶进星空，而不是留下一张半透明的卡片
+    float edgeKeep = step(aRand, aEdge);
+    vAlpha *= mix(1.0, edgeKeep, m);
   }
 `;
 

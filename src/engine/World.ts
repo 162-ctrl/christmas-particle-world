@@ -202,7 +202,7 @@ export class ParticleWorld {
           const dist = Math.abs(i - focusIndex);
           s.targetPos.set(away * (10 + dist * 2.4), (i % 2 ? 1 : -1) * 2.2, -6 - dist * 1.6);
           s.targetScale = 0.62;
-          s.targetOpacity = 0.07;
+          s.targetOpacity = 0.16;
         }
       });
       return;

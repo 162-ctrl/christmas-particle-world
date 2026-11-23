@@ -217,6 +217,8 @@ export default function App() {
         const res = await fetch(src);
         const blob = await res.blob();
         const name = decodeURIComponent(src.split('/').pop() || 'photo.jpg');
+        // 同名照片已经在库里就不再重复导入（刷新页面时避免堆积重复样本）
+        if (itemsRef.current.some((i) => i.stored.name === name)) return;
         await importFiles([new File([blob], name, { type: blob.type || 'image/jpeg' })]);
       } catch (err) {
         flash(`照片加载失败：${(err as Error).message}`);
