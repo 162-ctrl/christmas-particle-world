@@ -280,6 +280,25 @@ export default function App() {
   );
   toggleFocusRef.current = toggleFocus;
 
+  const exportSnapshot = useCallback(async () => {
+    const world = worldRef.current;
+    if (!world) return;
+    const blob = await world.capture();
+    if (!blob) {
+      flash('导出失败：当前浏览器不支持');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    a.href = url;
+    a.download = `particle-world-${stamp}.png`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    flash('已导出当前画面');
+  }, [flash]);
+
   const clearFocus = useCallback(() => {
     focusedRef.current = null;
     setFocused(null);
@@ -427,14 +446,19 @@ export default function App() {
         if (first.mix > 0.5) world.scatterAll();
         else world.gatherAll();
       } else if (e.key === 'Escape') {
-        clearFocus();
+        if (showHelp) setShowHelp(false);
+        else clearFocus();
       } else if (e.key.toLowerCase() === 'r') {
         worldRef.current?.resetView();
+      } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        setShowHelp((v) => !v);
+      } else if (e.key.toLowerCase() === 'e') {
+        void exportSnapshot();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [clearFocus]);
+  }, [clearFocus, exportSnapshot, showHelp]);
 
   /* ---------------------------- 拖拽上传 ---------------------------- */
   const dragDepth = useRef(0);
@@ -630,6 +654,13 @@ export default function App() {
               <path d="M12 5V2m0 20v-3M5 12H2m20 0h-3" />
             </svg>
             重置视角
+          </button>
+          <button title="把当前画面存成 PNG" onClick={() => void exportSnapshot()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <circle cx="12" cy="12" r="3.2" />
+            </svg>
+            导出画面
           </button>
           <button
             className={hands.status === 'running' ? 'on' : ''}

@@ -294,6 +294,24 @@ export class ParticleWorld {
     return best;
   }
 
+  /** 把当前画面导出一张 PNG（重渲染一帧后立刻抓取，避免拿到空缓冲） */
+  async capture(): Promise<Blob | null> {
+    // 导出时给一个不透明的深色底，否则半透明粒子叠在透明画布上会发灰发白
+    const prevBg = this.scene.background;
+    this.scene.background = new THREE.Color(0x060a14);
+    this.composer.render();
+    const canvas = this.renderer.domElement;
+    const blob = await new Promise<Blob | null>((resolve) => {
+      if (typeof canvas.toBlob !== 'function') {
+        resolve(null);
+        return;
+      }
+      canvas.toBlob((b) => resolve(b), 'image/png');
+    });
+    this.scene.background = prevBg;
+    return blob;
+  }
+
   get totalParticles(): number {
     return this.slots.reduce((sum, s) => sum + s.photo.count, 0);
   }
