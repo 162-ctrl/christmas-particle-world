@@ -72,7 +72,12 @@ export class ParticleWorld {
     this.controls.panSpeed = 0.5;
     this.controls.minDistance = 6;
     this.controls.maxDistance = 60;
+    // 静止一小会儿后镜头极缓慢地环绕，让画面"活"着；一旦交互立刻停下
+    this.controls.autoRotateSpeed = 0.35;
+    this.controls.addEventListener('start', this.onInteractStart);
+    this.controls.addEventListener('end', this.onInteractEnd);
     this.controls.saveState();
+    this.onInteractEnd();
 
     /* ------------------------ post-processing ------------------------ */
     this.composer = new EffectComposer(this.renderer);
@@ -512,11 +517,27 @@ export class ParticleWorld {
   private lastFpsAt = 0;
   private slowRounds = 0;
   private quality = 2;
+  private idleTimer = 0;
+
+  private onInteractStart = (): void => {
+    this.controls.autoRotate = false;
+    window.clearTimeout(this.idleTimer);
+  };
+
+  private onInteractEnd = (): void => {
+    window.clearTimeout(this.idleTimer);
+    this.idleTimer = window.setTimeout(() => {
+      if (!this.disposed) this.controls.autoRotate = true;
+    }, 5000);
+  };
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
+    window.clearTimeout(this.idleTimer);
+    this.controls.removeEventListener('start', this.onInteractStart);
+    this.controls.removeEventListener('end', this.onInteractEnd);
     this.controls.dispose();
     if (this.decor) {
       this.decor.points.geometry.dispose();
