@@ -65,16 +65,20 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
 
   switch (scene) {
     case 'tree': {
-      // 圆锥螺旋，从树底绕到树顶
-      const angle = t * TAU * 2.15 + 0.6;
-      // 贴在树冠外侧；照片多时不让它们挤在树干附近
-      const coneR = 3.35 * (1 - t * 0.93);
-      const radius = Math.max(1.7, coneR * 1.12);
+      // 像挂装饰球一样分层绕树：照片少时上下分布，多了再分圈
+      const rows = Math.max(1, Math.min(4, n <= 3 ? n : Math.ceil(n / 2.5)));
+      const row = index % rows;
+      const perRow = Math.ceil(n / rows);
+      const idxInRow = Math.floor(index / rows);
+      const tRow = (row + 0.5) / rows;
+      const coneR = 3.35 * (1 - tRow * 0.93);
+      const radius = Math.max(1.95, coneR * 1.06);
+      const angle = (idxInRow / perRow) * TAU + row * 0.85 + 0.6;
       return {
         x: Math.sin(angle) * radius,
-        y: -3.45 + t * 6.9,
+        y: -3.3 + tRow * 6.6,
         z: Math.cos(angle) * radius,
-        scale: 0.34,
+        scale: n <= 2 ? 0.42 : n <= 4 ? 0.36 : 0.3,
         yaw: angle,
       };
     }
