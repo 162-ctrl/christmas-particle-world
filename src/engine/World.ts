@@ -1,0 +1,377 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ParticlePhoto, easeInOutCubic, easeOutExpo } from './ParticlePhoto';
+import { starVert, starFrag, snowVert, snowFrag } from './shaders';
+
+export interface SlotEntry {
+  id: string;
+  photo: ParticlePhoto;
+}
+
+interface Slot {
+  id: string;
+  photo: ParticlePhoto;
+  pos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  scale: number;
+  targetScale: number;
+  targetOpacity: number;
+}
+
+const CAM_START = new THREE.Vector3(0, 0.4, 15.5);
+
+export class ParticleWorld {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private clock = new THREE.Clock();
+  private slots: Slot[] = [];
+  private raf = 0;
+  private starsMat: THREE.ShaderMaterial;
+  private snowMat: THREE.ShaderMaterial;
+  private halo: THREE.Sprite;
+  private focusedId: string | null = null;
+  private fpsCb?: (fps: number) => void;
+  private disposed = false;
+
+  constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
+    this.fpsCb = opts.onFps;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setClearColor(0x000000, 0);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 240);
+    this.camera.position.copy(CAM_START);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.055;
+    this.controls.rotateSpeed = 0.55;
+    this.controls.zoomSpeed = 0.7;
+    this.controls.panSpeed = 0.5;
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = 60;
+    this.controls.saveState();
+
+    /* ------------------------ post-processing ------------------------ */
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.55,
+      0.55,
+      0.78,
+    );
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    /* --------------------------- 氛围层 ----------------------------- */
+    this.halo = this.makeHalo();
+    this.scene.add(this.halo);
+    const stars = this.makeStars();
+    this.starsMat = stars.mat;
+    this.scene.add(stars.points);
+    const snow = this.makeSnow();
+    this.snowMat = snow.mat;
+    this.scene.add(snow.points);
+
+    window.addEventListener('resize', this.onResize);
+    this.tick();
+  }
+
+  /* --------------------------- 内容同步 ---------------------------- */
+  sync(entries: SlotEntry[]): void {
+    const want = new Map(entries.map((e) => [e.id, e.photo]));
+    // 移除
+    for (const slot of [...this.slots]) {
+      const stillThere = want.has(slot.id) && want.get(slot.id) === slot.photo;
+      if (!stillThere) {
+        this.scene.remove(slot.photo.points);
+        slot.photo.dispose();
+        this.slots = this.slots.filter((s) => s !== slot);
+      }
+    }
+    // 新增
+    for (const entry of entries) {
+      if (this.slots.some((s) => s.id === entry.id && s.photo === entry.photo)) continue;
+      this.scene.add(entry.photo.points);
+      // 新照片从星尘聚合成照片，作为入场动画
+      if (entry.photo.mix <= 0.001) entry.photo.animateMix(1, 1.6, easeInOutCubic);
+      this.slots.push({
+        id: entry.id,
+        photo: entry.photo,
+        pos: new THREE.Vector3(0, 0, 0),
+        targetPos: new THREE.Vector3(0, 0, 0),
+        scale: 0.6,
+        targetScale: 1,
+        targetOpacity: 1,
+      });
+    }
+    // 保持与传入顺序一致，方便布局
+    const order = new Map(entries.map((e, i) => [e.id, i]));
+    this.slots.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    this.layout();
+  }
+
+  /** 按环形排列所有照片（未聚焦时） */
+  private layout(): void {
+    const n = this.slots.length;
+    if (!n) return;
+    const focusIndex = this.focusedId ? this.slots.findIndex((s) => s.id === this.focusedId) : -1;
+
+    if (focusIndex >= 0) {
+      this.slots.forEach((s, i) => {
+        if (i === focusIndex) {
+          s.targetPos.set(0, 0, 2.4);
+          s.targetScale = 1.02;
+          s.targetOpacity = 1;
+        } else {
+          const away = i < focusIndex ? -1 : 1;
+          const dist = Math.abs(i - focusIndex);
+          s.targetPos.set(away * (10 + dist * 2.4), (i % 2 ? 1 : -1) * 2.2, -6 - dist * 1.6);
+          s.targetScale = 0.62;
+          s.targetOpacity = 0.07;
+        }
+      });
+      return;
+    }
+
+    const step = Math.min(0.62, (Math.PI * 0.78) / Math.max(1, n - 1));
+    const radius = 13;
+    this.slots.forEach((s, i) => {
+      const a = (i - (n - 1) / 2) * step;
+      s.targetPos.set(Math.sin(a) * radius, 0, Math.cos(a) * radius - radius + 1.2);
+      s.targetScale = n === 1 ? 1 : 0.78;
+      s.targetOpacity = 1;
+    });
+  }
+
+  focus(id: string | null): void {
+    this.focusedId = id;
+    this.layout();
+    this.slots.forEach((s) => {
+      const isFocused = id ? s.id === id : true;
+      s.photo.animateMix(isFocused ? 1 : 0, 1.2);
+    });
+  }
+
+  gatherAll(): void {
+    this.slots.forEach((s) => {
+      s.photo.setTurbulence(0.28);
+      s.photo.animateMix(1, 1.15);
+    });
+  }
+
+  scatterAll(): void {
+    this.slots.forEach((s) => {
+      s.photo.setTurbulence(0.95);
+      s.photo.animateMix(0, 1.1, easeOutExpo);
+    });
+  }
+
+  reformAll(): void {
+    this.slots.forEach((s, i) => {
+      s.photo.setTurbulence(1.15);
+      s.photo.animateMix(0, 0.42, easeOutExpo);
+      window.setTimeout(() => {
+        s.photo.setTurbulence(0.28);
+        s.photo.animateMix(1, 1.3, easeInOutCubic);
+      }, 360 + i * 40);
+    });
+  }
+
+  resetView(): void {
+    this.controls.reset();
+  }
+
+  get totalParticles(): number {
+    return this.slots.reduce((sum, s) => sum + s.photo.count, 0);
+  }
+
+  get slotCount(): number {
+    return this.slots.length;
+  }
+
+  /* ---------------------------- 氛围构建 --------------------------- */
+  private makeHalo(): THREE.Sprite {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(190, 210, 255, .55)');
+    g.addColorStop(0.38, 'rgba(130, 160, 255, .18)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.5,
+      }),
+    );
+    sprite.scale.set(16, 16, 1);
+    sprite.position.z = -1.6;
+    return sprite;
+  }
+
+  private makeStars(): { points: THREE.Points; mat: THREE.ShaderMaterial } {
+    const N = 1400;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const siz = new Float32Array(N);
+    const ran = new Float32Array(N);
+    const c = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const r = 26 + Math.random() * 46;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = r * Math.cos(ph) * 0.8;
+      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th) - 12;
+      const warm = Math.random() < 0.14;
+      c.setHSL(warm ? 0.09 : 0.6, warm ? 0.55 : 0.35, 0.75 + Math.random() * 0.2);
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
+      siz[i] = 0.6 + Math.random() * 1.5;
+      ran[i] = Math.random();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
+    geo.setAttribute('aRand', new THREE.BufferAttribute(ran, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: this.renderer.getPixelRatio() } },
+      vertexShader: starVert,
+      fragmentShader: starFrag,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    return { points, mat };
+  }
+
+  private makeSnow(): { points: THREE.Points; mat: THREE.ShaderMaterial } {
+    const N = 900;
+    const pos = new Float32Array(N * 3);
+    const seed = new Float32Array(N);
+    const siz = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 34;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 22;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 20 + 2;
+      seed[i] = Math.random();
+      siz[i] = 0.7 + Math.random() * 1.6;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: this.renderer.getPixelRatio() } },
+      vertexShader: snowVert,
+      fragmentShader: snowFrag,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    return { points, mat };
+  }
+
+  /* ------------------------------ 生命周期 -------------------------- */
+  private onResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(w, h);
+    const pr = this.renderer.getPixelRatio();
+    this.starsMat.uniforms.uPixelRatio.value = pr;
+    this.snowMat.uniforms.uPixelRatio.value = pr;
+    for (const s of this.slots) s.photo.material.uniforms.uPixelRatio.value = pr;
+  };
+
+  private tick = (): void => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const now = this.clock.elapsedTime;
+
+    this.starsMat.uniforms.uTime.value = now;
+    this.snowMat.uniforms.uTime.value = now;
+
+    const k = Math.min(1, dt * 3.4);
+    for (const s of this.slots) {
+      s.photo.update(now);
+      s.pos.lerp(s.targetPos, k);
+      s.scale += (s.targetScale - s.scale) * k;
+      const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
+      s.photo.setOpacity(op);
+      s.photo.points.position.copy(s.pos);
+      s.photo.points.scale.setScalar(s.scale);
+      // 面向相机（billboard）
+      s.photo.points.quaternion.copy(this.camera.quaternion);
+      s.photo.points.rotateX(0);
+    }
+
+    this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);
+    this.controls.update();
+    this.composer.render();
+
+    if (this.fpsCb) {
+      this.frames++;
+      const t = performance.now();
+      if (t - this.lastFpsAt > 500) {
+        this.fpsCb(Math.round((this.frames * 1000) / (t - this.lastFpsAt)));
+        this.frames = 0;
+        this.lastFpsAt = t;
+      }
+    }
+  };
+
+  private frames = 0;
+  private lastFpsAt = 0;
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.onResize);
+    this.controls.dispose();
+    for (const s of this.slots) s.photo.dispose();
+    this.slots = [];
+    this.composer.dispose();
+    this.renderer.dispose();
+  }
+}
