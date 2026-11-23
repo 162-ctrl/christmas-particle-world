@@ -6,6 +6,13 @@
 - 版本：V0.1（网页版首发，面向桌面浏览器）
 - 技术栈：React 19 + TypeScript + Vite 7 + Three.js（WebGL2 / GLSL）+ MediaPipe Hand Landmarker + IndexedDB + Web Audio
 
+| 圣诞树场景 | 聚焦单张 |
+| --- | --- |
+| ![圣诞树](docs/screens/scene-tree.png) | ![聚焦](docs/screens/focus.png) |
+| ![照片星球](docs/screens/scene-planet.png) | ![星空回忆](docs/screens/scene-galaxy.png) |
+
+![礼物盒](docs/screens/scene-gift.png)
+
 ## 运行
 
 ```bash
