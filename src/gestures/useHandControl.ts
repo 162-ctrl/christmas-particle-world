@@ -33,7 +33,10 @@ export interface GestureFrameInfo {
   pinchRatio: number;
   pinched: boolean;
   spellMode: SpellMode;
+  /** 法术手（左手）张开度 */
   openness: number;
+  /** 指针手（右手）张开度 */
+  pointerOpenness: number;
   handCount: number;
 }
 
@@ -109,6 +112,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
       pinched: st.pinched,
       spellMode: st.spellMode,
       openness: st.spellOpenness,
+      pointerOpenness: st.pointerOpenness,
       handCount: st.handCount,
     };
 

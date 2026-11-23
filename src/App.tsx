@@ -596,8 +596,14 @@ export default function App() {
             </i>
           </div>
           <div className="row">
-            <span>张开度</span>
-            <b>{hands.debugInfo.openness.toFixed(2)}</b>
+            <span>指针手张开</span>
+            <b>{hands.debugInfo.pointerOpenness.toFixed(2)}</b>
+          </div>
+          <div className="row">
+            <span>法术手张开</span>
+            <b>
+              {hands.debugInfo.handCount >= 2 ? hands.debugInfo.openness.toFixed(2) : '—'}
+            </b>
             <i>{hands.debugInfo.spellMode}</i>
           </div>
           <div className="bar">

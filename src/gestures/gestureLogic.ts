@@ -42,9 +42,9 @@ export interface GestureConfig {
 }
 
 export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
-  pinchOn: 0.34,
-  pinchOff: 0.52,
-  pinchDwellMs: 110,
+  pinchOn: 0.38,
+  pinchOff: 0.48,
+  pinchDwellMs: 90,
   pinchCooldownMs: 260,
   lostResetMs: 420,
   openEnter: 0.72,
@@ -72,6 +72,8 @@ export interface GestureState {
   handCount: number;
   /** 调试用：左手张开程度（归一化 0..1） */
   spellOpenness: number;
+  /** 调试用：指针手张开程度 */
+  pointerOpenness: number;
 }
 
 const TIP = [8, 12, 16, 20];
@@ -119,6 +121,7 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     hasPointer: false,
     handCount: 0,
     spellOpenness: 0,
+    pointerOpenness: 0,
   };
 }
 
@@ -183,6 +186,7 @@ export function stepGestures(
     const raw = pinchRatioOf(pointer.landmarks);
     state.pinchRatio = raw;
     state.pinchSmooth = smooth(state.pinchSmooth, raw, cfg.smoothAlpha);
+    state.pointerOpenness = smooth(state.pointerOpenness, opennessOf(pointer.landmarks), cfg.smoothAlpha);
 
     if (!state.pinched) {
       if (state.pinchSmooth < cfg.pinchOn) {
