@@ -53,6 +53,17 @@ export class ParticlePhoto {
     const aRand = new Float32Array(n);
     const aEdge = new Float32Array(n);
 
+    // 自动曝光：按整张照片的平均亮度决定增益，
+    // 否则白天的亮照片会整片糊成白块，夜景又会暗到看不见。
+    let lumSum = 0;
+    for (let i = 0; i < n; i++) {
+      const s = list[i];
+      lumSum +=
+        srgbToLinear(s.r) * 0.299 + srgbToLinear(s.g) * 0.587 + srgbToLinear(s.b) * 0.114;
+    }
+    const meanLum = Math.max(0.004, lumSum / Math.max(1, n));
+    const exposure = Math.min(2.2, Math.max(0.6, 0.16 / meanLum));
+
     for (let i = 0; i < n; i++) {
       const s = list[i];
       const i3 = i * 3;
@@ -74,9 +85,13 @@ export class ParticlePhoto {
       aScatter[i3 + 2] = r * Math.sin(phi) * Math.sin(theta) * 0.95;
 
       // --- 颜色：来自真实像素 ---
-      aColor[i3] = srgbToLinear(s.r) * 1.75;
-      aColor[i3 + 1] = srgbToLinear(s.g) * 1.75;
-      aColor[i3 + 2] = srgbToLinear(s.b) * 1.75;
+      // 高光轻微压缩，避免大片亮部（天空、雪地）在粒子叠加后糊成白块
+      const rawLum = srgbToLinear(s.r) * 0.299 + srgbToLinear(s.g) * 0.587 + srgbToLinear(s.b) * 0.114;
+      const bright = rawLum > 0.42 ? 1 - 0.4 * Math.min(1, (rawLum - 0.42) / 0.58) : 1;
+      const gain = exposure * bright;
+      aColor[i3] = srgbToLinear(s.r) * gain;
+      aColor[i3 + 1] = srgbToLinear(s.g) * gain;
+      aColor[i3 + 2] = srgbToLinear(s.b) * gain;
 
       // --- 边缘径向淡出 ---
       const dx = (s.nx - 0.5) * 2;

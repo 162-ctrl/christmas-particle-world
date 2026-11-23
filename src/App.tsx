@@ -205,6 +205,25 @@ export default function App() {
     }
   }, [flash, register]);
 
+  // 开发辅助：?photo=/xxx.jpg 用真实照片走一遍完整导入管线（仅 DEV 生效）
+  const devPhotoOnce = useRef(false);
+  useEffect(() => {
+    if (!booted || !import.meta.env.DEV || devPhotoOnce.current) return;
+    const src = new URLSearchParams(window.location.search).get('photo');
+    if (!src) return;
+    devPhotoOnce.current = true;
+    void (async () => {
+      try {
+        const res = await fetch(src);
+        const blob = await res.blob();
+        const name = decodeURIComponent(src.split('/').pop() || 'photo.jpg');
+        await importFiles([new File([blob], name, { type: blob.type || 'image/jpeg' })]);
+      } catch (err) {
+        flash(`照片加载失败：${(err as Error).message}`);
+      }
+    })();
+  }, [booted, importFiles, flash]);
+
   /* ---------------------------- 交互行为 ---------------------------- */
   const toggleFocus = useCallback(
     (id: string) => {
