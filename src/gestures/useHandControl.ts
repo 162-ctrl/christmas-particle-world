@@ -1,28 +1,54 @@
 /**
  * useHandControl.ts — 摄像头 + 双手识别 + 手势事件
- * 右手食指 = 指针，右手捏合 = 确认；左手张开/握拳 = 扩散/聚合；双手间距 = 缩放。
+ *
+ * 角色分配（不依赖模型的 handedness，摄像头是镜像的）：
+ *   屏幕右侧的手 = 指针手：食指移动光标，拇指+食指捏合 = 确认
+ *   屏幕左侧的手 = 法术手：张开 = 扩散，握拳 = 聚合
+ *   两只手同时出现时用双手间距缩放镜头
+ *
+ * 手势判定全部在 gestureLogic.ts（纯函数、可单测）里做：
+ * 平滑 + 迟滞 + dwell + cooldown，避免"捏不住"和"乱触发"。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HandTracker, type HandFrame, type HandState } from './hands';
+import {
+  createGestureState,
+  stepGestures,
+  type GestureEventType,
+  type HandSample,
+  type SpellMode,
+} from './gestureLogic';
 
 export type HandStatus = 'off' | 'loading' | 'running' | 'denied' | 'error';
 
 export interface GestureEvent {
-  type: 'pinch' | 'release' | 'spread' | 'fist';
-  hand: HandState;
+  type: GestureEventType;
+  hand?: HandState;
+}
+
+/** 每帧传给上层的手势快照（光标位置已经过平滑） */
+export interface GestureFrameInfo {
+  pointer: { x: number; y: number } | null;
+  pinchRatio: number;
+  pinched: boolean;
+  spellMode: SpellMode;
+  openness: number;
+  handCount: number;
 }
 
 export interface HandControlOptions {
-  onFrame?: (frame: HandFrame, dtMs: number) => void;
+  onFrame?: (frame: HandFrame, dtMs: number, info: GestureFrameInfo) => void;
   onGesture?: (evt: GestureEvent) => void;
   /** 开发/无摄像头环境：用静态照片跑真实模型，驱动同一套手势管线 */
   demo?: boolean;
+  /** 指针手在屏幕哪一侧，默认右手 */
+  pointerSide?: 'left' | 'right';
+  /** 打开调试快照（约 8fps 更新，仅供调试浮层使用） */
+  debug?: boolean;
 }
 
 const DEMO_IMAGE = '/hand-sample.jpg';
-const PINCH_ON = 0.72;
-const PINCH_OFF = 0.34;
 
 export function useHandControl(opts: HandControlOptions = {}): {
   status: HandStatus;
@@ -30,23 +56,27 @@ export function useHandControl(opts: HandControlOptions = {}): {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   start: () => Promise<void>;
   stop: () => void;
+  debugInfo: GestureFrameInfo | null;
 } {
-  const { onFrame, onGesture, demo = false } = opts;
+  const { onFrame, onGesture, demo = false, pointerSide = 'right', debug = false } = opts;
   const [status, setStatus] = useState<HandStatus>('off');
   const [message, setMessage] = useState('');
+  const [debugInfo, setDebugInfo] = useState<GestureFrameInfo | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackerRef = useRef<HandTracker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const runningRef = useRef(false);
-  const pinchState = useRef(false);
-  const spreadState = useRef<'none' | 'spread' | 'fist'>('none');
+  const gestureState = useRef(createGestureState({ pointerSide }));
+  const debugEnabled = useRef(debug);
+  const lastDebugAt = useRef(0);
   const frameCb = useRef(onFrame);
   const gestureCb = useRef(onGesture);
 
   frameCb.current = onFrame;
   gestureCb.current = onGesture;
+  debugEnabled.current = debug;
 
   const stop = useCallback(() => {
     runningRef.current = false;
@@ -58,35 +88,42 @@ export function useHandControl(opts: HandControlOptions = {}): {
     if (video) video.srcObject = null;
     trackerRef.current?.close();
     trackerRef.current = null;
-    pinchState.current = false;
-    spreadState.current = 'none';
+    gestureState.current = createGestureState({ pointerSide });
     setStatus('off');
     setMessage('');
-  }, []);
+    setDebugInfo(null);
+  }, [pointerSide]);
 
   const emit = useCallback((frame: HandFrame, dt: number) => {
-    const right = frame.hands.find((h) => h.handedness === 'Right') ?? frame.hands[0];
-    const left = frame.hands.find((h) => h.handedness === 'Left');
+    const samples: HandSample[] = frame.hands.map((h) => ({
+      handedness: h.handedness,
+      score: h.score,
+      landmarks: h.landmarks,
+    }));
+    const st = gestureState.current;
+    const events = stepGestures(st, samples, dt);
 
-    if (right) {
-      const on = pinchState.current ? right.pinch > PINCH_OFF : right.pinch > PINCH_ON;
-      if (on !== pinchState.current) {
-        pinchState.current = on;
-        gestureCb.current?.({ type: on ? 'pinch' : 'release', hand: right });
+    const info: GestureFrameInfo = {
+      pointer: st.hasPointer ? { x: st.pointerX, y: st.pointerY } : null,
+      pinchRatio: st.pinchSmooth,
+      pinched: st.pinched,
+      spellMode: st.spellMode,
+      openness: st.spellOpenness,
+      handCount: st.handCount,
+    };
+
+    for (const type of events) {
+      gestureCb.current?.({ type, hand: frame.hands[0] });
+    }
+    frameCb.current?.(frame, dt, info);
+
+    if (debugEnabled.current) {
+      const now = performance.now();
+      if (now - lastDebugAt.current > 120) {
+        lastDebugAt.current = now;
+        setDebugInfo(info);
       }
     }
-
-    if (left) {
-      const next = left.openness > 0.78 ? 'spread' : left.openness < 0.22 ? 'fist' : 'none';
-      if (next !== 'none' && next !== spreadState.current) {
-        spreadState.current = next;
-        gestureCb.current?.({ type: next, hand: left });
-      } else if (next === 'none') {
-        spreadState.current = 'none';
-      }
-    }
-
-    frameCb.current?.(frame, dt);
   }, []);
 
   const loopVideo = useCallback(async () => {
@@ -129,12 +166,13 @@ export function useHandControl(opts: HandControlOptions = {}): {
         const base = tracker.detectImage(img);
         if (!base.has) throw new Error('示例照片里没有识别到手');
         runningRef.current = true;
+        gestureState.current = createGestureState({ pointerSide });
         setStatus('running');
         setMessage('演示模式：用静态照片驱动手势管线');
         const t0 = performance.now();
         let last = t0;
-        // 演示模式：把静态照片识别出的手部坐标平移到画面中央附近，
-        // 并让它横向巡航 + 捏合循环，从而走通「指针 → 捏合确认」的真实链路。
+        // 演示模式：把静态照片识别出的手平移到画面中央附近，横向巡航；
+        // 捏合用「把拇指尖插值到食指尖」来合成，这样走的是和真机一致的几何判定。
         const anchorX = base.hands[0].palm.x;
         const anchorY = base.hands[0].palm.y;
         const tick = () => {
@@ -154,7 +192,15 @@ export function useHandControl(opts: HandControlOptions = {}): {
               x: p.x - anchorX + sweep,
               y: p.y - anchorY + bob,
             }));
-            return { ...h, landmarks: lm, palm: lm[9], indexTip: lm[8], pinch: squeeze, openness: h.openness };
+            // 拇指尖朝食指尖插值 → 真实的捏合几何
+            const thumb = lm[4];
+            const index = lm[8];
+            lm[4] = {
+              x: thumb.x + (index.x - thumb.x) * squeeze,
+              y: thumb.y + (index.y - thumb.y) * squeeze,
+              z: thumb.z + (index.z - thumb.z) * squeeze,
+            };
+            return { ...h, landmarks: lm, palm: lm[9], indexTip: lm[8] };
           });
           emit({ hands, has: hands.length > 0 }, dt);
         };
@@ -179,9 +225,10 @@ export function useHandControl(opts: HandControlOptions = {}): {
       setMessage('正在加载手势模型…');
       const tracker = await HandTracker.create({ mode: 'VIDEO', numHands: 2, mirror: true });
       trackerRef.current = tracker;
+      gestureState.current = createGestureState({ pointerSide });
       runningRef.current = true;
       setStatus('running');
-      setMessage('识别中 · 右手食指移动、捏合确认');
+      setMessage('识别中 · 右手食指移动、捏合确认；左手张开/握拳切换');
       void loopVideo();
     } catch (err) {
       const e = err as Error & { name?: string };
@@ -199,9 +246,9 @@ export function useHandControl(opts: HandControlOptions = {}): {
         setMessage(e.message || '手势识别启动失败');
       }
     }
-  }, [demo, emit, loopVideo]);
+  }, [demo, pointerSide, emit, loopVideo]);
 
   useEffect(() => () => stop(), [stop]);
 
-  return { status, message, videoRef, start, stop };
+  return { status, message, videoRef, start, stop, debugInfo };
 }

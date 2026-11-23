@@ -72,8 +72,8 @@ export const photoFrag = /* glsl */ `
     float lum = dot(vColor, vec3(0.299, 0.587, 0.114));
     float vis = smoothstep(0.02, 0.34, lum);
     vec3 deepGlow = vec3(0.055, 0.075, 0.165);
-    vec3 col = vColor * (0.85 + 0.55 * core) + deepGlow * (1.0 - vis) * 0.85;
-    gl_FragColor = vec4(col, a * uOpacity * vAlpha * (0.14 + 0.86 * vis));
+    vec3 col = vColor * (0.85 + 0.55 * core) + deepGlow * (1.0 - vis) * 0.55;
+    gl_FragColor = vec4(col, a * uOpacity * vAlpha * (0.07 + 0.93 * vis));
   }
 `;
 

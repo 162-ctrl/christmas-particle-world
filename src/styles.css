@@ -522,6 +522,88 @@ button.on {
   background: rgba(255, 240, 205, 0.9);
 }
 
+/* 捏合中：光标收紧 + 变亮，给"我已经识别到捏合"的即时反馈 */
+#hand-cursor.pinching {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-color: rgba(255, 236, 186, 1);
+  box-shadow: 0 0 26px rgba(255, 220, 150, 0.9), inset 0 0 12px rgba(255, 235, 190, 0.7);
+}
+
+#hand-cursor.pinching::after {
+  inset: 5px;
+  background: #fff3d6;
+}
+
+/* 手势调试浮层 */
+.gesture-debug {
+  position: fixed;
+  left: 18px;
+  bottom: 128px;
+  z-index: 8;
+  width: 172px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(10, 16, 30, 0.72);
+  border: 1px solid rgba(232, 197, 128, 0.24);
+  color: #d9e2f2;
+  font-size: 11px;
+  line-height: 1.7;
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.gesture-debug .row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gesture-debug .row span {
+  color: #8f9cb5;
+  flex: 1;
+}
+
+.gesture-debug .row b {
+  color: #f3e3bd;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gesture-debug .row i {
+  font-style: normal;
+  font-size: 10px;
+  color: #8f9cb5;
+}
+
+.gesture-debug .row i.on {
+  color: #ffe6a8;
+}
+
+.gesture-debug .bar {
+  position: relative;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.gesture-debug .bar div {
+  height: 100%;
+  background: linear-gradient(90deg, #7fd3b0, #e8c580);
+  transition: width 0.08s linear;
+}
+
+.gesture-debug .bar s {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.35);
+}
+
 @media (max-width: 720px) {
   #hint {
     display: none;

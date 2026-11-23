@@ -97,7 +97,7 @@ export class ParticlePhoto {
       const dx = (s.nx - 0.5) * 2;
       const dy = (s.ny - 0.5) * 2;
       const rad = Math.sqrt(dx * dx + dy * dy) / Math.SQRT2;
-      aEdge[i] = Math.min(1, Math.max(0, (1 - rad) / 0.62));
+      aEdge[i] = Math.min(1, Math.max(0, (1 - rad) / 0.78));
 
       const lum = (s.r * 0.299 + s.g * 0.587 + s.b * 0.114) / 255;
       aSize[i] = 0.72 + lum * 0.55 + Math.random() * 0.26;

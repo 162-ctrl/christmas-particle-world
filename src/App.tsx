@@ -4,7 +4,7 @@ import { ParticlePhoto } from './engine/ParticlePhoto';
 import { sampleImage, particleBudget } from './engine/sampling';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
-import { useHandControl, type GestureEvent } from './gestures/useHandControl';
+import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gestures/useHandControl';
 import { HAND_CONNECTIONS, type HandFrame } from './gestures/hands';
 import { SCENES, type SceneId } from './engine/scenes';
 import { ambience } from './engine/audio';
@@ -246,6 +246,14 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get('hands') === 'demo',
     [],
   );
+  const pointerSide = useMemo<'left' | 'right'>(() => {
+    const v = new URLSearchParams(window.location.search).get('pointer');
+    return v === 'left' ? 'left' : 'right';
+  }, []);
+  const debugHud = useMemo(
+    () => new URLSearchParams(window.location.search).get('debug') === '1',
+    [],
+  );
 
   const focusPhoto = useCallback((id: string | null) => {
     focusedRef.current = id;
@@ -254,23 +262,23 @@ export default function App() {
     if (id) ambience.chime();
   }, []);
 
-  const onHandFrame = useCallback((frame: HandFrame) => {
-    const right = frame.hands.find((h) => h.handedness === 'Right') ?? frame.hands[0];
+  const onHandFrame = useCallback((frame: HandFrame, _dt: number, info: GestureFrameInfo) => {
     const cursor = cursorRef.current;
     const world = worldRef.current;
 
     if (cursor) {
-      if (right) {
+      if (info.pointer) {
         cursor.style.opacity = '1';
-        cursor.style.transform = `translate3d(${right.indexTip.x * window.innerWidth}px, ${
-          right.indexTip.y * window.innerHeight
+        cursor.style.transform = `translate3d(${info.pointer.x * window.innerWidth}px, ${
+          info.pointer.y * window.innerHeight
         }px, 0)`;
+        cursor.classList.toggle('pinching', info.pinched);
       } else {
         cursor.style.opacity = '0';
       }
     }
 
-    const id = right && world ? world.pickAt(right.indexTip.x, right.indexTip.y) : null;
+    const id = info.pointer && world ? world.pickAt(info.pointer.x, info.pointer.y) : null;
     if (id !== handTargetRef.current) {
       handTargetRef.current = id;
       setHandTarget(id);
@@ -330,7 +338,13 @@ export default function App() {
     [focusPhoto],
   );
 
-  const hands = useHandControl({ onFrame: onHandFrame, onGesture, demo: demoHands });
+  const hands = useHandControl({
+    onFrame: onHandFrame,
+    onGesture,
+    demo: demoHands,
+    pointerSide,
+    debug: debugHud,
+  });
 
   useEffect(() => {
     if (demoHands) void hands.start();
@@ -567,6 +581,32 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      {debugHud && hands.debugInfo && (
+        <div className="gesture-debug">
+          <div className="row">
+            <span>手</span>
+            <b>{hands.debugInfo.handCount}</b>
+          </div>
+          <div className="row">
+            <span>捏合比</span>
+            <b>{hands.debugInfo.pinchRatio.toFixed(2)}</b>
+            <i className={hands.debugInfo.pinched ? 'on' : ''}>
+              {hands.debugInfo.pinched ? '捏住' : '松开'}
+            </i>
+          </div>
+          <div className="row">
+            <span>张开度</span>
+            <b>{hands.debugInfo.openness.toFixed(2)}</b>
+            <i>{hands.debugInfo.spellMode}</i>
+          </div>
+          <div className="bar">
+            <div style={{ width: `${Math.min(100, hands.debugInfo.pinchRatio * 100)}%` }} />
+            <s style={{ left: '34%' }} />
+            <s style={{ left: '52%' }} />
+          </div>
+        </div>
+      )}
 
       {(hands.status === 'running' || hands.status === 'loading') && (
         <div className={`hand-panel${hands.status === 'running' ? ' live' : ''}`}>
