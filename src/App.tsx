@@ -55,6 +55,8 @@ export default function App() {
   const handTargetRef = useRef<string | null>(null);
   const focusedRef = useRef<string | null>(null);
   const sceneRef = useRef<SceneId>('tree');
+  /** 点选聚焦的稳定引用（世界初始化时就要绑定事件，不能等回调重建） */
+  const toggleFocusRef = useRef<(id: string) => void>(() => {});
 
   itemsRef.current = items;
 
@@ -113,6 +115,38 @@ export default function App() {
     world.setScene(sceneRef.current);
     let cancelled = false;
 
+    /* 鼠标 / 触屏：点照片聚焦，移上去变手型光标 */
+    let downAt: { x: number; y: number; t: number } | null = null;
+    const norm = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        nx: (e.clientX - rect.left) / Math.max(1, rect.width),
+        ny: (e.clientY - rect.top) / Math.max(1, rect.height),
+      };
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      downAt = { x: e.clientX, y: e.clientY, t: performance.now() };
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      const down = downAt;
+      downAt = null;
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      // 拖拽旋转不应该误触发聚焦
+      if (moved > 9 || performance.now() - down.t > 700) return;
+      const { nx, ny } = norm(e);
+      const id = world.pickAt(nx, ny, 1.0);
+      if (id) toggleFocusRef.current(id);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (downAt) return;
+      const { nx, ny } = norm(e);
+      canvas.style.cursor = world.pickAt(nx, ny, 1.0) ? 'pointer' : 'grab';
+    };
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointermove', onPointerMove);
+
     void (async () => {
       try {
         const rows = await listPhotos();
@@ -130,6 +164,9 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointermove', onPointerMove);
       world.dispose();
       worldRef.current = null;
       photosRef.current.clear();
@@ -233,9 +270,11 @@ export default function App() {
       focusedRef.current = next;
       setFocused(next);
       worldRef.current?.focus(next);
+      if (next) ambience.chime();
     },
     [],
   );
+  toggleFocusRef.current = toggleFocus;
 
   const clearFocus = useCallback(() => {
     focusedRef.current = null;

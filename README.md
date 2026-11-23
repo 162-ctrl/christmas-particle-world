@@ -19,7 +19,21 @@
 npm install
 npm run dev      # http://127.0.0.1:5175
 npm run build    # 产物在 dist/
+npm run preview  # 预览生产构建 http://127.0.0.1:5176
 ```
+
+> Windows 上如果 `npm run build` 报 `[vite:esbuild-transpile] remove ...: Access is denied`，
+> 先把临时目录指到项目内：`$env:TEMP="$PWD\.tmp"; $env:TMP=$env:TEMP`。
+
+### 部署
+
+`dist/` 是纯静态产物，可以丢到任何静态托管（Nginx / 对象存储 / GitHub Pages）。
+
+- **必须部署在域名根目录**：`public/wasm`（约 30 MB 的 MediaPipe wasm）与 `public/models/hand_landmarker.task`（7.8 MB）
+  通过 `/wasm`、`/models` 绝对路径加载，子路径部署会 404。
+- 摄像头只在 **HTTPS 或 localhost** 下可用；纯 HTTP 域名下手势按钮会提示"摄像头权限被拒绝"，
+  其余功能（上传照片、粒子场景）不受影响。
+- 这两个目录体积较大，建议开启 gzip/brotli 与长缓存（`Cache-Control: max-age=31536000, immutable`）。
 
 > 手势识别需要摄像头权限：`localhost` / `127.0.0.1` 或 HTTPS 才能调用 `getUserMedia`。
 
@@ -28,11 +42,12 @@ npm run build    # 产物在 dist/
 | 操作 | 效果 |
 | --- | --- |
 | 上传照片 / 拖拽图片到窗口 | 采样成粒子，聚合到当前场景 |
-| 点击缩略图 | 聚焦该照片（其余淡出） |
+| 点击画面里的照片 | 聚焦该照片（其余溶解淡出）；再点一次退出 |
+| 点击缩略图 | 同上 |
 | `Esc` | 退出聚焦 |
 | `空格` | 聚合 / 扩散切换 |
 | `R` | 复位视角 |
-| 鼠标拖拽 / 滚轮 | 旋转、缩放 |
+| 鼠标拖拽 / 滚轮、触屏双指 | 旋转、缩放 |
 | 底部场景条 | 圣诞树 / 照片星球 / 星空回忆 / 礼物盒 / 自由空间 |
 | 声景 | 程序化合成的风声 + 铃铛 + 气流声（无音频文件） |
 

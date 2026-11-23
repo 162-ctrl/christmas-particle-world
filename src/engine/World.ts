@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ParticlePhoto, easeInOutCubic, easeOutExpo } from './ParticlePhoto';
+import { ParticlePhoto, easeInOutCubic, easeOutExpo, PLANE_H } from './ParticlePhoto';
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 
@@ -259,22 +259,39 @@ export class ParticleWorld {
     this.handZoom = distance;
   }
 
-  /** 屏幕归一化坐标（0..1）上离指针最近的照片 */
-  pickAt(nx: number, ny: number): string | null {
+  /**
+   * 屏幕归一化坐标（0..1）命中的照片。
+   * 按每张照片投影后的实际矩形范围判定（不是只算圆心距离），
+   * 并且区分"点击"（pad=1.0）和"手势悬停"（pad=1.25，容错更大）。
+   */
+  pickAt(nx: number, ny: number, pad = 1.25): string | null {
     const v = new THREE.Vector3();
+    const fovRad = (this.camera.fov * Math.PI) / 180;
+    const tan = Math.tan(fovRad / 2);
+    const aspect = this.camera.aspect || 1;
     let best: string | null = null;
-    let bestD = Infinity;
+    let bestDepth = Infinity;
+
     for (const s of this.slots) {
+      const local = v.copy(s.pos).applyMatrix4(this.camera.matrixWorldInverse);
+      const depth = -local.z;
+      if (depth <= 0.1) continue;
+
       v.copy(s.pos).project(this.camera);
-      const sx = v.x * 0.5 + 0.5;
-      const sy = -v.y * 0.5 + 0.5;
-      const d = Math.hypot(sx - nx, sy - ny);
-      if (d < bestD) {
-        bestD = d;
+      const cx = v.x * 0.5 + 0.5;
+      const cy = -v.y * 0.5 + 0.5;
+      // 照片在屏幕上的半宽 / 半高（归一化坐标）
+      const halfH = ((PLANE_H * s.scale) / 2) / (depth * tan);
+      const halfW = ((s.photo.planeWidth * s.scale) / 2) / (depth * tan * aspect);
+
+      const dx = Math.abs(nx - cx);
+      const dy = Math.abs(ny - cy);
+      if (dx <= halfW * pad && dy <= halfH * pad && depth < bestDepth) {
+        bestDepth = depth;
         best = s.id;
       }
     }
-    return bestD < 0.24 ? best : null;
+    return best;
   }
 
   get totalParticles(): number {
