@@ -5,7 +5,8 @@ import { sampleImage, particleBudget } from './engine/sampling';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
 import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gestures/useHandControl';
-import { HAND_CONNECTIONS, type HandFrame } from './gestures/hands';
+import { HAND_CONNECTIONS } from './gestures/connections';
+import type { HandFrame } from './gestures/hands';
 import { SCENES, type SceneId } from './engine/scenes';
 import { ambience } from './engine/audio';
 
@@ -49,6 +50,9 @@ export default function App() {
   const [handTarget, setHandTarget] = useState<string | null>(null);
   const [scene, setScene] = useState<SceneId>('tree');
   const [sound, setSound] = useState(false);
+  const [showHelp, setShowHelp] = useState(
+    () => new URLSearchParams(window.location.search).get('help') === '1',
+  );
 
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -496,7 +500,44 @@ export default function App() {
         <div className="pill">
           <span>{particles.toLocaleString('en-US')} 粒子</span>
         </div>
+        <button className="pill help-open" aria-label="使用说明" onClick={() => setShowHelp(true)}>
+          ?
+        </button>
       </div>
+
+      {showHelp && (
+        <div className="help" onClick={() => setShowHelp(false)}>
+          <div className="help-card" onClick={(e) => e.stopPropagation()}>
+            <h2>怎么玩</h2>
+            <div className="help-grid">
+              <div>
+                <h3>鼠标 / 触屏</h3>
+                <ul>
+                  <li>点照片 → 聚焦；再点一次退出</li>
+                  <li>拖拽旋转、滚轮或双指缩放</li>
+                  <li>空格 聚合 / 扩散，R 复位，Esc 退出聚焦</li>
+                  <li>底部切换五个场景，缩略图可单张删除</li>
+                </ul>
+              </div>
+              <div>
+                <h3>摄像头手势</h3>
+                <ul>
+                  <li>举右手食指 → 金色光标选照片</li>
+                  <li>拇指与食指捏合 → 确认聚焦</li>
+                  <li>另一只手张开 / 握拳 → 扩散 / 聚合</li>
+                  <li>双手远离或靠近 → 镜头拉远 / 推近</li>
+                </ul>
+              </div>
+            </div>
+            <p className="help-note">
+              照片只在你的电脑上处理：采样在内存里完成，原图存在浏览器 IndexedDB，摄像头画面不会离开本机。
+            </p>
+            <button className="primary" onClick={() => setShowHelp(false)}>
+              开始玩
+            </button>
+          </div>
+        </div>
+      )}
 
       {!hasPhotos && booted && (
         <div className="empty-hint">

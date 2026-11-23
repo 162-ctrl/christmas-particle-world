@@ -536,8 +536,83 @@ button.on {
   background: #fff3d6;
 }
 
-/* 手势调试浮层 */
-.gesture-debug {
+/* 使用说明 */
+.help-open {
+  cursor: pointer;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 13px;
+  justify-content: center;
+  color: #f3e3bd;
+}
+
+.help {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 8, 16, 0.68);
+  backdrop-filter: blur(6px);
+}
+
+.help-card {
+  width: min(620px, calc(100vw - 36px));
+  padding: 26px 28px 22px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(18, 26, 44, 0.96), rgba(10, 15, 27, 0.96));
+  border: 1px solid rgba(232, 197, 128, 0.28);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  color: #dbe3f2;
+}
+
+.help-card h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  color: #f5e6c5;
+  letter-spacing: 0.04em;
+}
+
+.help-card h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8fa0bd;
+}
+
+.help-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.help-card ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  line-height: 1.95;
+  color: #c6d0e2;
+}
+
+.help-note {
+  margin: 16px 0 18px;
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: #7f8da6;
+  border-left: 2px solid rgba(232, 197, 128, 0.4);
+  padding-left: 10px;
+}
+
+@media (max-width: 720px) {
+  .help-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+/* 手势调试浮层 */.gesture-debug {
   position: fixed;
   left: 18px;
   bottom: 128px;

@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HandTracker, type HandFrame, type HandState } from './hands';
+import type { HandFrame, HandState, HandTracker } from './hands';
 import {
   createGestureState,
   stepGestures,
@@ -161,6 +161,8 @@ export function useHandControl(opts: HandControlOptions = {}): {
     setMessage('正在加载手势模型…');
 
     try {
+      // MediaPipe（约 400 KB）按需加载，不进首屏包
+      const { HandTracker } = await import('./hands');
       if (demo) {
         const tracker = await HandTracker.create({ mode: 'IMAGE', numHands: 2, mirror: true });
         trackerRef.current = tracker;
