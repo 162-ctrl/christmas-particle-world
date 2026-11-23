@@ -543,4 +543,38 @@ button.on {
   .hand-note {
     display: none;
   }
+  /* 手机上：场景条横向滚动、按钮区两行、标题缩小 */
+  .dock {
+    gap: 8px;
+    padding: 0 10px 14px;
+  }
+  .scenes {
+    width: 100%;
+    border-radius: 12px;
+  }
+  button.scene {
+    padding: 7px 10px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 16px;
+  }
+  header h1 {
+    font-size: 30px;
+  }
+  header .sub {
+    font-size: 10px;
+  }
+  .hud {
+    top: 12px;
+    right: 12px;
+    font-size: 10.5px;
+  }
+  .tray {
+    gap: 8px;
+  }
 }

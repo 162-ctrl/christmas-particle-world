@@ -7,6 +7,7 @@ import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/p
 import { useHandControl, type GestureEvent } from './gestures/useHandControl';
 import { HAND_CONNECTIONS, type HandFrame } from './gestures/hands';
 import { SCENES, type SceneId } from './engine/scenes';
+import { ambience } from './engine/audio';
 
 interface Item {
   stored: StoredPhoto;
@@ -47,6 +48,7 @@ export default function App() {
   const [booted, setBooted] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
   const [scene, setScene] = useState<SceneId>('tree');
+  const [sound, setSound] = useState(false);
 
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -230,6 +232,7 @@ export default function App() {
     focusedRef.current = id;
     setFocused(id);
     worldRef.current?.focus(id);
+    if (id) ambience.chime();
   }, []);
 
   const onHandFrame = useCallback((frame: HandFrame) => {
@@ -299,8 +302,10 @@ export default function App() {
         if (id) focusPhoto(id);
       } else if (evt.type === 'spread') {
         worldRef.current?.scatterAll();
+        ambience.whoosh(true);
       } else if (evt.type === 'fist') {
         worldRef.current?.gatherAll();
+        ambience.whoosh(false);
       }
     },
     [focusPhoto],
@@ -484,20 +489,20 @@ export default function App() {
             </svg>
             示例照片
           </button>
-          <button disabled={!hasPhotos} onClick={() => worldRef.current?.gatherAll()}>
+          <button disabled={!hasPhotos} onClick={() => { worldRef.current?.gatherAll(); ambience.whoosh(false); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3v6m0 6v6M3 12h6m6 0h6" />
               <circle cx="12" cy="12" r="2.2" />
             </svg>
             聚合
           </button>
-          <button disabled={!hasPhotos} onClick={() => worldRef.current?.scatterAll()}>
+          <button disabled={!hasPhotos} onClick={() => { worldRef.current?.scatterAll(); ambience.whoosh(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l4 4m8-4-4 4M6 18l4-4m8 4-4-4" />
             </svg>
             扩散
           </button>
-          <button disabled={!hasPhotos} onClick={() => worldRef.current?.reformAll()}>
+          <button disabled={!hasPhotos} onClick={() => { worldRef.current?.reformAll(); ambience.whoosh(true, 0.8); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M20 12a8 8 0 1 1-3.2-6.4" />
               <path d="M20 4v5h-5" />
@@ -522,6 +527,24 @@ export default function App() {
               <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v5.5a5.5 5.5 0 0 1-5.5 5.5h-1A4.5 4.5 0 0 1 7 16.5V14" />
             </svg>
             {hands.status === 'running' ? '关闭手势' : hands.status === 'loading' ? '加载中…' : '手势识别'}
+          </button>
+          <button
+            className={sound ? 'on' : ''}
+            title="程序化合成的风声、铃声与气流声"
+            onClick={() => {
+              if (sound) {
+                void ambience.stop();
+                setSound(false);
+              } else {
+                void ambience.start().then(() => setSound(true));
+              }
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h3l5 4V5L7 9H4Z" />
+              {sound ? <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /> : <path d="m16 9 5 6m0-6-5 6" />}
+            </svg>
+            {sound ? '关闭声景' : '声景'}
           </button>
         </div>
       </div>

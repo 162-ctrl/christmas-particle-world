@@ -382,12 +382,19 @@ export class ParticleWorld {
   }
 
   /* ------------------------------ 生命周期 -------------------------- */
+  private targetPixelRatio(): number {
+    const dpr = window.devicePixelRatio || 1;
+    if (this.quality >= 2) return Math.min(dpr, 2);
+    if (this.quality === 1) return Math.min(dpr, 1.35);
+    return 1;
+  }
+
   private onResize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.targetPixelRatio();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(dpr);
@@ -438,15 +445,38 @@ export class ParticleWorld {
       this.frames++;
       const t = performance.now();
       if (t - this.lastFpsAt > 500) {
-        this.fpsCb(Math.round((this.frames * 1000) / (t - this.lastFpsAt)));
+        const fps = Math.round((this.frames * 1000) / (t - this.lastFpsAt));
+        this.fpsCb(fps);
+        this.adaptQuality(fps);
         this.frames = 0;
         this.lastFpsAt = t;
       }
     }
   };
 
+  /**
+   * 性能分级：软件渲染 / 低端集显上自动降分辨率与泛光强度，
+   * 保证交互仍然顺滑（照片数量与粒子数不变，只是渲染开销下降）。
+   */
+  private adaptQuality(fps: number): void {
+    if (fps >= 38) {
+      this.slowRounds = 0;
+      return;
+    }
+    this.slowRounds++;
+    if (this.slowRounds < 3) return;
+    this.slowRounds = 0;
+    if (this.quality > 0) {
+      this.quality--;
+      this.bloom.strength = this.quality === 1 ? 0.42 : 0.3;
+      this.onResize();
+    }
+  }
+
   private frames = 0;
   private lastFpsAt = 0;
+  private slowRounds = 0;
+  private quality = 2;
 
   dispose(): void {
     this.disposed = true;
