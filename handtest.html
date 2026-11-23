@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hand Landmarker 自检</title>
+    <style>
+      body { background: #0b1020; color: #dfe8ff; font: 13px/1.6 ui-monospace, Menlo, monospace; padding: 24px; }
+      h1 { font-size: 15px; letter-spacing: .2em; color: #e8c580; font-weight: 500; }
+      pre { background: #05070f; border: 1px solid #1c2440; border-radius: 10px; padding: 16px; white-space: pre-wrap; }
+      img { max-height: 260px; border-radius: 8px; border: 1px solid #1c2440; }
+    </style>
+  </head>
+  <body>
+    <h1>HAND LANDMARKER · 自检</h1>
+    <img id="src" src="/hand-sample.jpg" alt="sample" />
+    <pre id="out">初始化中…</pre>
+    <script type="module">
+      import { HandTracker } from '/src/gestures/hands.ts';
+
+      const out = document.getElementById('out');
+      const log = (s) => { out.textContent += '\n' + s; };
+
+      (async () => {
+        const t0 = performance.now();
+        try {
+          const tracker = await HandTracker.create({ mode: 'IMAGE', numHands: 2, mirror: false });
+          log(`模型加载完成：${Math.round(performance.now() - t0)} ms`);
+
+          const img = document.getElementById('src');
+          await img.decode();
+
+          const t1 = performance.now();
+          const frame = tracker.detectImage(img);
+          log(`推理耗时：${Math.round(performance.now() - t1)} ms`);
+          log(`检测到手数量：${frame.hands.length}`);
+
+          for (const h of frame.hands) {
+            log(`--- ${h.handedness} score=${h.score.toFixed(3)}`);
+            log(`    landmarks=${h.landmarks.length}`);
+            log(`    palm=(${h.palm.x.toFixed(3)}, ${h.palm.y.toFixed(3)})`);
+            log(`    pinch=${h.pinch.toFixed(3)}  openness=${h.openness.toFixed(3)}`);
+          }
+          log('RESULT: OK');
+          document.title = 'handtest:ok';
+          tracker.close();
+        } catch (err) {
+          log('RESULT: FAIL');
+          log(String(err && err.stack ? err.stack : err));
+          document.title = 'handtest:fail';
+        }
+      })();
+    </script>
+  </body>
+</html>

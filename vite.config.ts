@@ -8,8 +8,18 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     watch: {
-      // 编辑器/工具写入时的临时目录会让 Windows 文件监视抛 EBUSY，直接忽略
-      ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/node_modules/**', '**/dist/**'],
+      // Windows 上 fs.watch 会对"正在写入的文件"抛 EBUSY 并直接杀掉 dev server，
+      // 改为轮询 + 忽略临时目录与模型文件，稳定性优先。
+      usePolling: true,
+      interval: 260,
+      ignored: [
+        '**/.*.tmpdir/**',
+        '**/*.tmp',
+        '**/node_modules/**',
+        '**/dist/**',
+        '**/public/models/**',
+        '**/prototype/**',
+      ],
     },
   },
 });

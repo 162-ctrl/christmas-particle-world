@@ -41,6 +41,7 @@ export class ParticleWorld {
   private focusedId: string | null = null;
   private fpsCb?: (fps: number) => void;
   private disposed = false;
+  private handZoom: number | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
     this.fpsCb = opts.onFps;
@@ -202,6 +203,29 @@ export class ParticleWorld {
     this.controls.reset();
   }
 
+  /** 双手间距控制镜头远近；null 表示交回鼠标/触控 */
+  setHandZoom(distance: number | null): void {
+    this.handZoom = distance;
+  }
+
+  /** 屏幕归一化坐标（0..1）上离指针最近的照片 */
+  pickAt(nx: number, ny: number): string | null {
+    const v = new THREE.Vector3();
+    let best: string | null = null;
+    let bestD = Infinity;
+    for (const s of this.slots) {
+      v.copy(s.pos).project(this.camera);
+      const sx = v.x * 0.5 + 0.5;
+      const sy = -v.y * 0.5 + 0.5;
+      const d = Math.hypot(sx - nx, sy - ny);
+      if (d < bestD) {
+        bestD = d;
+        best = s.id;
+      }
+    }
+    return bestD < 0.24 ? best : null;
+  }
+
   get totalParticles(): number {
     return this.slots.reduce((sum, s) => sum + s.photo.count, 0);
   }
@@ -347,6 +371,12 @@ export class ParticleWorld {
     }
 
     this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);
+    if (this.handZoom !== null) {
+      const dir = this.camera.position.clone().sub(this.controls.target);
+      const len = dir.length();
+      const next = len + (this.handZoom - len) * 0.09;
+      this.camera.position.copy(this.controls.target).addScaledVector(dir.normalize(), next);
+    }
     this.controls.update();
     this.composer.render();
 

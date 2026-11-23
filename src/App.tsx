@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ParticleWorld } from './engine/World';
 import { ParticlePhoto } from './engine/ParticlePhoto';
 import { sampleImage, particleBudget } from './engine/sampling';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
+import { useHandControl, type GestureEvent } from './gestures/useHandControl';
+import { HAND_CONNECTIONS, type HandFrame } from './gestures/hands';
 
 interface Item {
   stored: StoredPhoto;
@@ -42,6 +44,12 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
+  const [handTarget, setHandTarget] = useState<string | null>(null);
+
+  const cursorRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const handTargetRef = useRef<string | null>(null);
+  const focusedRef = useRef<string | null>(null);
 
   itemsRef.current = items;
 
@@ -188,17 +196,113 @@ export default function App() {
   /* ---------------------------- 交互行为 ---------------------------- */
   const toggleFocus = useCallback(
     (id: string) => {
-      const next = focused === id ? null : id;
+      const next = focusedRef.current === id ? null : id;
+      focusedRef.current = next;
       setFocused(next);
       worldRef.current?.focus(next);
     },
-    [focused],
+    [],
   );
 
   const clearFocus = useCallback(() => {
+    focusedRef.current = null;
     setFocused(null);
     worldRef.current?.focus(null);
   }, []);
+
+  /* ----------------------------- 手势交互 ---------------------------- */
+  const demoHands = useMemo(
+    () => new URLSearchParams(window.location.search).get('hands') === 'demo',
+    [],
+  );
+
+  const focusPhoto = useCallback((id: string | null) => {
+    focusedRef.current = id;
+    setFocused(id);
+    worldRef.current?.focus(id);
+  }, []);
+
+  const onHandFrame = useCallback((frame: HandFrame) => {
+    const right = frame.hands.find((h) => h.handedness === 'Right') ?? frame.hands[0];
+    const cursor = cursorRef.current;
+    const world = worldRef.current;
+
+    if (cursor) {
+      if (right) {
+        cursor.style.opacity = '1';
+        cursor.style.transform = `translate3d(${right.indexTip.x * window.innerWidth}px, ${
+          right.indexTip.y * window.innerHeight
+        }px, 0)`;
+      } else {
+        cursor.style.opacity = '0';
+      }
+    }
+
+    const id = right && world ? world.pickAt(right.indexTip.x, right.indexTip.y) : null;
+    if (id !== handTargetRef.current) {
+      handTargetRef.current = id;
+      setHandTarget(id);
+    }
+
+    if (world) {
+      if (frame.hands.length >= 2) {
+        const [a, b] = frame.hands;
+        const d = Math.hypot(a.palm.x - b.palm.x, a.palm.y - b.palm.y);
+        world.setHandZoom(Math.min(26, Math.max(7, 7 + (0.78 - d) * 34)));
+      } else {
+        world.setHandZoom(null);
+      }
+    }
+
+    // 摄像头小窗里画骨架
+    const cv = overlayRef.current;
+    if (cv) {
+      const ctx = cv.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        for (const h of frame.hands) {
+          ctx.strokeStyle = h.handedness === 'Right' ? 'rgba(232,197,128,.9)' : 'rgba(140,200,255,.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (const [a, b] of HAND_CONNECTIONS) {
+            const p = h.landmarks[a];
+            const q = h.landmarks[b];
+            ctx.moveTo(p.x * cv.width, p.y * cv.height);
+            ctx.lineTo(q.x * cv.width, q.y * cv.height);
+          }
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,.9)';
+          for (const p of h.landmarks) {
+            ctx.beginPath();
+            ctx.arc(p.x * cv.width, p.y * cv.height, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }, []);
+
+  const onGesture = useCallback(
+    (evt: GestureEvent) => {
+      if (evt.type === 'pinch') {
+        const id = handTargetRef.current;
+        if (id) focusPhoto(id);
+      } else if (evt.type === 'spread') {
+        worldRef.current?.scatterAll();
+      } else if (evt.type === 'fist') {
+        worldRef.current?.gatherAll();
+      }
+    },
+    [focusPhoto],
+  );
+
+  const hands = useHandControl({ onFrame: onHandFrame, onGesture, demo: demoHands });
+
+  useEffect(() => {
+    if (demoHands) void hands.start();
+    // 只在演示模式下自动启动一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoHands]);
 
   const removeItem = useCallback(
     async (id: string) => {
@@ -385,8 +489,34 @@ export default function App() {
             </svg>
             重置视角
           </button>
+          <button
+            className={hands.status === 'running' ? 'on' : ''}
+            onClick={() => {
+              if (hands.status === 'running' || hands.status === 'loading') hands.stop();
+              else void hands.start();
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v5.5a5.5 5.5 0 0 1-5.5 5.5h-1A4.5 4.5 0 0 1 7 16.5V14" />
+            </svg>
+            {hands.status === 'running' ? '关闭手势' : hands.status === 'loading' ? '加载中…' : '手势识别'}
+          </button>
         </div>
       </div>
+
+      {(hands.status === 'running' || hands.status === 'loading') && (
+        <div className={`hand-panel${hands.status === 'running' ? ' live' : ''}`}>
+          <video ref={hands.videoRef} muted playsInline />
+          <canvas ref={overlayRef} width={150} height={112} />
+          <div className="hand-tip">{hands.message}</div>
+        </div>
+      )}
+
+      {hands.status !== 'running' && hands.status !== 'loading' && hands.status !== 'off' && (
+        <div className="hand-note">{hands.message}</div>
+      )}
+
+      <div id="hand-cursor" ref={cursorRef} />
 
       {dragging && (
         <div className="dropzone">
