@@ -45,6 +45,8 @@ export default function App() {
   const [booted, setBooted] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
   const [scene, setScene] = useState<SceneId>('tree');
+  // 融合强度：0 = 照片贴在形状表面（清楚），1 = 沉进形状内部（更像图案的一部分）
+  const [embed, setEmbed] = useState(0.55);
   const [sound, setSound] = useState(false);
   const [showHelp, setShowHelp] = useState(
     () => new URLSearchParams(window.location.search).get('help') === '1',
@@ -55,6 +57,7 @@ export default function App() {
   const handTargetRef = useRef<string | null>(null);
   const focusedRef = useRef<string | null>(null);
   const sceneRef = useRef<SceneId>('tree');
+  const embedRef = useRef(0.55);
   /** 点选聚焦的稳定引用（世界初始化时就要绑定事件，不能等回调重建） */
   const toggleFocusRef = useRef<(id: string) => void>(() => {});
 
@@ -122,6 +125,7 @@ export default function App() {
     worldRef.current = world;
     // 世界的粒子系统刚创建时要立刻恢复当前场景（HMR / 重新挂载都不会丢）
     world.setScene(sceneRef.current);
+    world.setEmbed(embedRef.current);
     let cancelled = false;
 
     /* 鼠标 / 触屏：点照片聚焦，移上去变手型光标 */
@@ -190,6 +194,11 @@ export default function App() {
     sceneRef.current = scene;
     worldRef.current?.setScene(scene);
   }, [scene, booted]);
+
+  useEffect(() => {
+    embedRef.current = embed;
+    worldRef.current?.setEmbed(embed);
+  }, [embed, booted]);
 
   /* ---------------------------- 导入照片 ---------------------------- */
   const importFiles = useCallback(
@@ -304,8 +313,7 @@ export default function App() {
     flash('已导出当前画面');
   }, [flash]);
 
-  const clearFocus = useCallback(() => {
-    focusedRef.current = null;
+  const clearFocus = useCallback(() => {    focusedRef.current = null;
     setFocused(null);
     worldRef.current?.focus(null);
   }, []);
@@ -387,7 +395,14 @@ export default function App() {
       }
     }
 
-    const id = info.pointer && world ? world.pickAt(info.pointer.x, info.pointer.y) : null;
+    // 磁吸：先按矩形命中，没命中就吸最近的一张（半径 0.24），大幅降低"捏不中"的挫败感
+    const id =
+      info.pointer && world
+        ? (world.pickAt(info.pointer.x, info.pointer.y, 1.3) ??
+          world.nearestSlot(info.pointer.x, info.pointer.y, 0.24))
+        : null;
+    if (cursor && id) cursor.classList.add('target');
+    else if (cursor) cursor.classList.remove('target');
     if (id !== handTargetRef.current) {
       handTargetRef.current = id;
       setHandTarget(id);
@@ -722,6 +737,17 @@ export default function App() {
             </svg>
             重置视角
           </button>
+          <label className="embed" title="照片是贴在形状表面，还是沉进形状内部">
+            <span>融合</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={embed}
+              onChange={(e) => setEmbed(Number(e.target.value))}
+            />
+          </label>
           <button title="把当前画面存成 PNG" onClick={() => void exportSnapshot()}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="3" y="5" width="18" height="14" rx="2.5" />

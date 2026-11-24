@@ -56,6 +56,8 @@ export class ParticleWorld {
   private stage = new THREE.Group();
   private swayNx = 0;
   private swayNy = 0;
+  /** 照片沉入形状内部的程度（0 = 表面，1 = 最里） */
+  private embed = 0.55;
   private readonly worldPos = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
@@ -236,13 +238,22 @@ export class ParticleWorld {
 
     this.slots.forEach((s, i) => {
       const t = slotTransform(this.sceneId, i, n);
-      s.targetPos.set(t.x, t.y, t.z);
+      // 圣诞树 / 照片星球：照片可以沉进形状内部（0 = 贴在表面，1 = 埋进中心）
+      const isBody = this.sceneId === 'tree' || this.sceneId === 'planet';
+      const f = isBody ? 1.05 - this.embed * 0.5 : 1;
+      s.targetPos.set(t.x * f, t.y, t.z * f);
       s.targetScale = t.scale;
       s.targetOpacity = 1;
       s.targetYaw = t.yaw;
       s.targetPitch = t.pitch;
       s.targetCurveR = t.curveR;
     });
+  }
+
+  /** 融合强度：0 = 照片贴在形状表面（清楚），1 = 埋进形状内部（更像图案的一部分） */
+  setEmbed(v: number): void {
+    this.embed = Math.max(0, Math.min(1, v));
+    this.layout();
   }
 
   /** 手势轻推：把手的屏幕位置映射成整层的轻微偏转（形状不变，只是"活"起来） */
@@ -305,6 +316,26 @@ export class ParticleWorld {
    * 按每张照片投影后的实际矩形范围判定（不是只算圆心距离），
    * 并且区分"点击"（pad=1.0）和"手势悬停"（pad=1.25，容错更大）。
    */
+  /** 磁吸用：返回屏幕归一化坐标下最近的一张照片（超过 maxR 返回 null） */
+  nearestSlot(nx: number, ny: number, maxR = 0.22): string | null {
+    const v = new THREE.Vector3();
+    let best: string | null = null;
+    let bestD = maxR;
+    for (const s of this.slots) {
+      s.photo.object.getWorldPosition(this.worldPos);
+      v.copy(this.worldPos).project(this.camera);
+      if (v.z > 1) continue;
+      const cx = v.x * 0.5 + 0.5;
+      const cy = -v.y * 0.5 + 0.5;
+      const d = Math.hypot(nx - cx, ny - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = s.id;
+      }
+    }
+    return best;
+  }
+
   pickAt(nx: number, ny: number, pad = 1.25): string | null {
     const v = new THREE.Vector3();
     const fovRad = (this.camera.fov * Math.PI) / 180;
@@ -555,7 +586,9 @@ export class ParticleWorld {
       } else {
         euler.set(s.photo.pitch, s.photo.yaw, 0);
         s.photo.object.quaternion.setFromEuler(euler);
-        s.photo.setFuse(1);
+        // 暗部始终大部分透明（否则照片会变成一块挡在形状前的暗卡）；
+        // 融合滑杆只管"埋多深"，不再兼任透明度
+        s.photo.setFuse(0.9);
       }
     }
 

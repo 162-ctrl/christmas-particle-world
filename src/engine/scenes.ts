@@ -75,7 +75,8 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
       const y = -2.7 + tRow * 3.4; // 只放在树的下半段（那里锥面够宽）
       // 用高度换算该处树冠半径（树底 y=-3.6、树顶 y=3.6，半径 3.45 → 0.25）
       const coneR = 3.45 * (1 - ((y + 3.6) / 7.2) * 0.93);
-      const radius = Math.max(1.2, coneR * 1.04);
+      // 放在树身内部（而不是表面），前面的粒子会自然盖住它，看起来"嵌在图案里"
+      const radius = Math.max(0.7, coneR * 0.92);
       const angle = index * GA + 0.35;
       return {
         x: Math.sin(angle) * radius,
@@ -85,26 +86,26 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
         yaw: angle,
         // 顺着锥面向内倾，照片就不会像一块板子插在树上
         pitch: -Math.atan(3.45 / 7.2),
-        curveR: radius,
+        curveR: radius * 1.5,
       };
     }
     case 'planet': {
       // 照片贴在球体正面上半球（朝镜头那侧），像星球表面发光的记忆带
       const r = 7.8;
       const y = 2.0 + rand(-0.8, 1.2) + (n > 1 ? (index % 2 ? -0.7 : 0.7) : 0);
-      const rr = Math.sqrt(Math.max(0.4, r * r - y * y));
+      // 嵌在球壳内部，前景粒子会盖住一部分
+      const rr = Math.sqrt(Math.max(0.4, (r * 0.6) ** 2 - y * y));
       const theta = ((index + 0.5) / n) * Math.PI * 0.68 - Math.PI * 0.34;
       const x = Math.sin(theta) * rr;
       const z = Math.cos(theta) * rr;
-      const len = Math.hypot(x, y, z) || 1;
       return {
         x,
-        y,
+        y: y * 0.6,
         z,
         scale: 0.42,
         yaw: Math.atan2(x, z),
-        pitch: -Math.asin(Math.max(-1, Math.min(1, y / len))),
-        curveR: r,
+        pitch: 0,
+        curveR: r * 0.9,
       };
     }
     case 'galaxy': {

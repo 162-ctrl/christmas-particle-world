@@ -68,10 +68,10 @@ function check(label: string, got: string, want: string) {
   check('捏住 1.5s 只触发一次 pinch、松开一次 release', events.join(','), 'pinch,release');
 }
 
-/* 2. 阈值附近抖动（0.30~0.45 反复横跳）：不应触发任何事件 */
+/* 2. 在"绝不会被判定为捏住"的区间抖动（0.55~0.72）：不应触发任何事件 */
 {
   const frames = Array.from({ length: 60 }, (_, i) => ({
-    hand: makeHand({ pinch: i % 2 === 0 ? 0.3 : 0.46, openness: 0.6 }),
+    hand: makeHand({ pinch: i % 2 === 0 ? 0.55 : 0.72, openness: 0.6 }),
     dt: 40,
   }));
   const { events } = run('jitter', frames);

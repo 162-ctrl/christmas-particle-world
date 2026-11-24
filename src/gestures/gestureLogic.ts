@@ -42,9 +42,11 @@ export interface GestureConfig {
 }
 
 export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
-  pinchOn: 0.38,
-  pinchOff: 0.48,
-  pinchDwellMs: 90,
+  // 真机实测：完全张开≈1.08、捏住≈0.15。把触发线抬到 0.5，捏一半就能确认，
+  // 松开线 0.66 与它留出足够迟滞，既不误触也不"捏不动"
+  pinchOn: 0.5,
+  pinchOff: 0.66,
+  pinchDwellMs: 70,
   pinchCooldownMs: 260,
   lostResetMs: 420,
   openEnter: 0.8,

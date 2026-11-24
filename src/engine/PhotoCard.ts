@@ -50,11 +50,14 @@ const cardFrag = /* glsl */ `
     vec2 d = min(vUv, 1.0 - vUv);
     float edge = smoothstep(0.0, uSoft, min(d.x, d.y));
     float grain = fract(sin(dot(floor(vUv * uDust), vec2(12.9898, 78.233))) * 43758.5453);
-    float keep = step(grain, 0.35 + 0.65 * edge);
+    // 融合时用随机颗粒把边缘打散；聚焦（uFuse=0）时用平滑淡出，保持照片干净
+    float dustKeep = step(grain, 0.35 + 0.65 * edge);
+    float softKeep = smoothstep(0.0, uSoft, min(d.x, d.y));
+    float keep = mix(softKeep, dustKeep, uFuse);
     // uFuse=1：暗部变透明，照片像"长"进粒子形状里；uFuse=0：完整还原照片
     float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
     float vis = smoothstep(0.02, 0.32, lum);
-    float alpha = tex.a * keep * uOpacity * mix(1.0, 0.2 + 0.8 * vis, uFuse);
+    float alpha = tex.a * keep * uOpacity * mix(1.0, 0.55 + 0.45 * vis, uFuse);
     float breathe = 0.96 + 0.04 * sin(uTime * 0.9 + uSeed * 6.2831);
     vec3 col = tex.rgb * breathe * uGlow;
     gl_FragColor = vec4(col, alpha);
@@ -105,7 +108,7 @@ export class PhotoCard {
         // 柱面包裹半径：0 = 平面（盒面/自由空间），>0 = 贴合树/球表面
         uCurveR: { value: 0 },
         // 星尘颗粒密度
-        uDust: { value: new THREE.Vector2(150, 190) },
+        uDust: { value: new THREE.Vector2(230, 290) },
         // 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片
         uFuse: { value: 1 },
       },
