@@ -86,7 +86,8 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
       const theta = Math.PI * (1 + Math.sqrt(5)) * index;
       const r = 7.8;
       const x = Math.sin(phi) * Math.cos(theta) * r;
-      const y = Math.cos(phi) * r * 0.92;
+      // 下缘抬高，避免照片落到缩略图栏后面
+      const y = Math.max(-1.2, Math.cos(phi) * r * 0.92);
       const z = Math.sin(phi) * Math.sin(theta) * r;
       return { x, y, z, scale: 0.3, yaw: Math.atan2(x, z) };
     }
@@ -122,15 +123,19 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
     }
     default: {
       // 自由空间：一条缓慢展开的弧，照片像铺开在眼前
-      const step = Math.min(0.52, (Math.PI * 0.7) / Math.max(1, n - 1));
-      const a = (index - (n - 1) / 2) * step;
-      const radius = 6.4;
+      // 自由空间：铺开的相片墙，略有前后错落，避免透视重叠
+      const cols = n <= 3 ? n : 3;
+      const rows = Math.ceil(n / cols);
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const gapX = 4.9;
+      const gapY = Math.min(4.0, 7.6 / Math.max(1, rows));
       return {
-        x: Math.sin(a) * radius,
-        y: 0.2,
-        z: Math.cos(a) * radius - radius + 2.4,
-        scale: n === 1 ? 0.62 : n <= 4 ? 0.44 : 0.34,
-        yaw: -a,
+        x: (col - (cols - 1) / 2) * gapX,
+        y: ((rows - 1) / 2 - row) * gapY + 0.2,
+        z: 2.6 + (index % 2 ? -0.45 : 0.45),
+        scale: n === 1 ? 0.62 : n <= 4 ? 0.42 : 0.34,
+        yaw: 0,
       };
     }
   }

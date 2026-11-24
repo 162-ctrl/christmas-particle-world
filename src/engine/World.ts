@@ -143,6 +143,8 @@ export class ParticleWorld {
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: this.renderer.getPixelRatio() },
+        // 聚焦单张照片时淡出装饰粒子，让照片本身成为主体
+        uFade: { value: 1 },
       },
       vertexShader: decorVert,
       fragmentShader: decorFrag,
@@ -228,6 +230,12 @@ export class ParticleWorld {
       const isFocused = id ? s.id === id : true;
       s.photo.animateMix(isFocused ? 1 : 0, 1.2);
     });
+    // 聚焦时照片离相机很近，若继续静置自转会把照片甩出画面
+    if (id) {
+      this.controls.autoRotate = false;
+    } else {
+      this.onInteractEnd();
+    }
   }
 
   gatherAll(): void {
@@ -482,7 +490,13 @@ export class ParticleWorld {
 
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
-    if (this.decor) this.decor.mat.uniforms.uTime.value = now;
+    if (this.decor) {
+      this.decor.mat.uniforms.uTime.value = now;
+      // 聚焦单张时装饰粒子淡到 0.15，照片本身成为主角
+      const fadeTarget = this.focusedId ? 0.15 : 1;
+      const u = this.decor.mat.uniforms.uFade;
+      u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.2);
+    }
 
     const k = Math.min(1, dt * 3.4);
     for (const s of this.slots) {
@@ -545,6 +559,8 @@ export class ParticleWorld {
   private slowRounds = 0;
   private quality = 2;
   private idleTimer = 0;
+  /** 静置自动环绕默认关闭（照片是清晰图像，漂移会让近处照片跑出画面）；?drift=1 打开 */
+  private drift = new URLSearchParams(window.location.search).get('drift') === '1';
 
   private onInteractStart = (): void => {
     this.controls.autoRotate = false;
@@ -553,8 +569,10 @@ export class ParticleWorld {
 
   private onInteractEnd = (): void => {
     window.clearTimeout(this.idleTimer);
+    if (!this.drift) return;
     this.idleTimer = window.setTimeout(() => {
-      if (!this.disposed) this.controls.autoRotate = true;
+      // 聚焦单张时不自动转，避免近处照片被甩出画面
+      if (!this.disposed && !this.focusedId) this.controls.autoRotate = true;
     }, 5000);
   };
 

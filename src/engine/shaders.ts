@@ -48,6 +48,7 @@ export const decorVert = /* glsl */ `
 `;
 
 export const decorFrag = /* glsl */ `
+  uniform float uFade;
   varying vec3 vColor;
   varying float vA;
   void main(){
@@ -56,7 +57,7 @@ export const decorFrag = /* glsl */ `
     if (d > 1.0) discard;
     float a = exp(-d * d * 7.0);
     // 粒子重叠很多，需要逐点压暗，否则叠加后会糊成白色
-    gl_FragColor = vec4(vColor * 0.78, a * vA);
+    gl_FragColor = vec4(vColor * 0.78, a * vA * uFade);
   }
 `;
 
