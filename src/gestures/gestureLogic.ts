@@ -105,6 +105,53 @@ export function opennessOf(lm: Pt[]): number {
   return clamp01((ratio - 1.0) / 0.75);
 }
 
+const OVERRIDE_KEY = 'cpw.gesture.overrides.v1';
+
+/** 读取本机校准过的阈值（真机上「捏合难触发」时用 ?debug=1 面板校准后存下来） */
+export function loadGestureOverrides(): Partial<GestureConfig> {
+  try {
+    const raw = localStorage.getItem(OVERRIDE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<GestureConfig>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Partial<GestureConfig> = {};
+    const keys: (keyof GestureConfig)[] = [
+      'pinchOn',
+      'pinchOff',
+      'openEnter',
+      'openExit',
+      'fistEnter',
+      'fistExit',
+      'smoothAlpha',
+    ];
+    for (const k of keys) {
+      const v = parsed[k];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        (out as Record<string, number>)[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveGestureOverrides(next: Partial<GestureConfig>): void {
+  try {
+    localStorage.setItem(OVERRIDE_KEY, JSON.stringify(next));
+  } catch {
+    /* 隐私模式下写不了就只在本轮生效 */
+  }
+}
+
+export function clearGestureOverrides(): void {
+  try {
+    localStorage.removeItem(OVERRIDE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
   return {
     cfg: { ...DEFAULT_GESTURE_CONFIG, ...cfg },

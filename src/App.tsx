@@ -8,6 +8,13 @@ import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gest
 import { HAND_CONNECTIONS } from './gestures/connections';
 import type { HandFrame } from './gestures/hands';
 import { SCENES, type SceneId } from './engine/scenes';
+import {
+  DEFAULT_GESTURE_CONFIG,
+  clearGestureOverrides,
+  loadGestureOverrides,
+  saveGestureOverrides,
+  type GestureConfig,
+} from './gestures/gestureLogic';
 import { ambience } from './engine/audio';
 
 interface Item {
@@ -319,6 +326,46 @@ export default function App() {
     [],
   );
 
+  /* 真机阈值校准：?debug=1 面板里观测极值，一键写进 localStorage */
+  const [effectiveCfg, setEffectiveCfg] = useState<GestureConfig>(() => ({
+    ...DEFAULT_GESTURE_CONFIG,
+    ...loadGestureOverrides(),
+  }));
+  const [calib, setCalib] = useState({ pMin: Infinity, pMax: -Infinity, oMin: Infinity, oMax: -Infinity });
+
+  const pinchSpan = calib.pMax - calib.pMin;
+  const openSpan = calib.oMax - calib.oMin;
+  const calibReady =
+    (Number.isFinite(calib.pMax) && pinchSpan > 0.25) ||
+    (Number.isFinite(calib.oMax) && openSpan > 0.15);
+
+  const fmtRange = (a: number, b: number) =>
+    Number.isFinite(a) && Number.isFinite(b) ? `${a.toFixed(2)} – ${b.toFixed(2)}` : '—';
+
+  const applyCalibration = useCallback(() => {
+    const next: Partial<GestureConfig> = { ...loadGestureOverrides() };
+    if (pinchSpan > 0.25) {
+      next.pinchOn = +(calib.pMin + pinchSpan * 0.3).toFixed(3);
+      next.pinchOff = +(calib.pMin + pinchSpan * 0.62).toFixed(3);
+    }
+    if (openSpan > 0.15) {
+      next.openEnter = +(calib.oMax - openSpan * 0.18).toFixed(3);
+      next.openExit = +(calib.oMax - openSpan * 0.42).toFixed(3);
+      next.fistEnter = +(calib.oMin + openSpan * 0.22).toFixed(3);
+      next.fistExit = +(calib.oMin + openSpan * 0.45).toFixed(3);
+    }
+    saveGestureOverrides(next);
+    setEffectiveCfg({ ...DEFAULT_GESTURE_CONFIG, ...next });
+    flash('已按本机数值校准，重新开启手势后生效');
+  }, [calib.oMax, calib.oMin, calib.pMin, openSpan, pinchSpan, flash]);
+
+  const resetCalibration = useCallback(() => {
+    clearGestureOverrides();
+    setEffectiveCfg({ ...DEFAULT_GESTURE_CONFIG });
+    setCalib({ pMin: Infinity, pMax: -Infinity, oMin: Infinity, oMax: -Infinity });
+    flash('已恢复默认手势阈值');
+  }, [flash]);
+
   const focusPhoto = useCallback((id: string | null) => {
     focusedRef.current = id;
     setFocused(id);
@@ -415,6 +462,17 @@ export default function App() {
     // 只在演示模式下自动启动一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoHands]);
+
+  useEffect(() => {
+    const info = hands.debugInfo;
+    if (!debugHud || !info) return;
+    setCalib((c) => ({
+      pMin: Math.min(c.pMin, info.pinchRatio),
+      pMax: Math.max(c.pMax, info.pinchRatio),
+      oMin: Math.min(c.oMin, info.pointerOpenness),
+      oMax: Math.max(c.oMax, info.pointerOpenness),
+    }));
+  }, [debugHud, hands.debugInfo]);
 
   const removeItem = useCallback(
     async (id: string) => {
@@ -730,8 +788,17 @@ export default function App() {
           </div>
           <div className="bar">
             <div style={{ width: `${Math.min(100, hands.debugInfo.pinchRatio * 100)}%` }} />
-            <s style={{ left: '34%' }} />
-            <s style={{ left: '52%' }} />
+            <s style={{ left: `${effectiveCfg.pinchOn * 100}%` }} />
+            <s style={{ left: `${effectiveCfg.pinchOff * 100}%` }} />
+          </div>
+          <div className="range">
+            捏合区间 {fmtRange(calib.pMin, calib.pMax)} · 张开区间 {fmtRange(calib.oMin, calib.oMax)}
+          </div>
+          <div className="actions">
+            <button onClick={applyCalibration} disabled={!calibReady}>
+              应用校准
+            </button>
+            <button onClick={resetCalibration}>恢复默认</button>
           </div>
         </div>
       )}

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HandFrame, HandState, HandTracker } from './hands';
 import {
   createGestureState,
+  loadGestureOverrides,
   stepGestures,
   type GestureEventType,
   type HandSample,
@@ -71,7 +72,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const runningRef = useRef(false);
-  const gestureState = useRef(createGestureState({ pointerSide }));
+  const gestureState = useRef(createGestureState({ pointerSide, ...loadGestureOverrides() }));
   const debugEnabled = useRef(debug);
   const lastDebugAt = useRef(0);
   const frameCb = useRef(onFrame);
@@ -91,7 +92,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
     if (video) video.srcObject = null;
     trackerRef.current?.close();
     trackerRef.current = null;
-    gestureState.current = createGestureState({ pointerSide });
+    gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
     setStatus('off');
     setMessage('');
     setDebugInfo(null);
@@ -175,7 +176,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
         const base = tracker.detectImage(img);
         if (!base.has) throw new Error('示例照片里没有识别到手');
         runningRef.current = true;
-        gestureState.current = createGestureState({ pointerSide });
+        gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
         setStatus('running');
         setMessage(twoHands ? '演示模式：合成双手，验证扩散 / 聚合' : '演示模式：用静态照片驱动手势管线');
         const t0 = performance.now();
@@ -264,7 +265,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
       setMessage('正在加载手势模型…');
       const tracker = await HandTracker.create({ mode: 'VIDEO', numHands: 2, mirror: true });
       trackerRef.current = tracker;
-      gestureState.current = createGestureState({ pointerSide });
+      gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
       runningRef.current = true;
       setStatus('running');
       setMessage('识别中 · 右手食指移动、捏合确认；左手张开/握拳切换');
