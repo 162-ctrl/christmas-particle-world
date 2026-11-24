@@ -401,6 +401,8 @@ export default function App() {
       } else {
         world.setHandZoom(null);
       }
+      // 手在画面里移动 → 整层粒子/照片轻微摆动，形状保持不变
+      if (info.pointer) world.setHandSway(info.pointer.x * 2 - 1, info.pointer.y * 2 - 1);
     }
 
     // 摄像头小窗里画骨架

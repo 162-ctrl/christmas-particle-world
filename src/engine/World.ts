@@ -21,6 +21,12 @@ interface Slot {
   scale: number;
   targetScale: number;
   targetOpacity: number;
+  yaw: number;
+  targetYaw: number;
+  pitch: number;
+  targetPitch: number;
+  curveR: number;
+  targetCurveR: number;
 }
 
 const CAM_START = new THREE.Vector3(0, 0.4, 15.5);
@@ -46,6 +52,11 @@ export class ParticleWorld {
   private camTarget: number | null = null;
   private sceneId: SceneId = 'free';
   private decor: { points: THREE.Points; mat: THREE.ShaderMaterial } | null = null;
+  /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
+  private stage = new THREE.Group();
+  private swayNx = 0;
+  private swayNy = 0;
+  private readonly worldPos = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
     this.fpsCb = opts.onFps;
@@ -61,6 +72,7 @@ export class ParticleWorld {
     this.renderer.setClearColor(0x000000, 0);
 
     this.scene = new THREE.Scene();
+    this.scene.add(this.stage);
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 240);
     this.camera.position.copy(CAM_START);
 
@@ -128,7 +140,7 @@ export class ParticleWorld {
 
   private buildDecor(id: SceneId): void {
     if (this.decor) {
-      this.scene.remove(this.decor.points);
+      this.stage.remove(this.decor.points);
       this.decor.points.geometry.dispose();
       this.decor.mat.dispose();
       this.decor = null;
@@ -154,7 +166,7 @@ export class ParticleWorld {
     });
     const points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
-    this.scene.add(points);
+    this.stage.add(points);
     this.decor = { points, mat };
   }
 
@@ -165,7 +177,7 @@ export class ParticleWorld {
     for (const slot of [...this.slots]) {
       const stillThere = want.has(slot.id) && want.get(slot.id) === slot.photo;
       if (!stillThere) {
-        this.scene.remove(slot.photo.object);
+        this.stage.remove(slot.photo.object);
         slot.photo.dispose();
         this.slots = this.slots.filter((s) => s !== slot);
       }
@@ -173,7 +185,7 @@ export class ParticleWorld {
     // 新增
     for (const entry of entries) {
       if (this.slots.some((s) => s.id === entry.id && s.photo === entry.photo)) continue;
-      this.scene.add(entry.photo.object);
+      this.stage.add(entry.photo.object);
       // 新照片从远处飘入并淡入，作为入场动画
       if (entry.photo.mix <= 0.001) entry.photo.animateMix(1, 1.6, easeInOutCubic);
       this.slots.push({
@@ -184,6 +196,12 @@ export class ParticleWorld {
         scale: 0.6,
         targetScale: 1,
         targetOpacity: 1,
+        yaw: 0,
+        targetYaw: 0,
+        pitch: 0,
+        targetPitch: 0,
+        curveR: 0,
+        targetCurveR: 0,
       });
     }
     // 保持与传入顺序一致，方便布局
@@ -204,6 +222,7 @@ export class ParticleWorld {
           s.targetPos.set(0, 0, 2.4);
           s.targetScale = 1.02;
           s.targetOpacity = 1;
+          s.targetCurveR = 0; // 聚焦时摊平，正对镜头看清照片
         } else {
           const away = i < focusIndex ? -1 : 1;
           const dist = Math.abs(i - focusIndex);
@@ -220,7 +239,16 @@ export class ParticleWorld {
       s.targetPos.set(t.x, t.y, t.z);
       s.targetScale = t.scale;
       s.targetOpacity = 1;
+      s.targetYaw = t.yaw;
+      s.targetPitch = t.pitch;
+      s.targetCurveR = t.curveR;
     });
+  }
+
+  /** 手势轻推：把手的屏幕位置映射成整层的轻微偏转（形状不变，只是"活"起来） */
+  setHandSway(nx: number, ny: number): void {
+    this.swayNx = Math.max(-1, Math.min(1, nx));
+    this.swayNy = Math.max(-1, Math.min(1, ny));
   }
 
   focus(id: string | null): void {
@@ -286,11 +314,13 @@ export class ParticleWorld {
     let bestDepth = Infinity;
 
     for (const s of this.slots) {
-      const local = v.copy(s.pos).applyMatrix4(this.camera.matrixWorldInverse);
+      // 照片挂在 stage 上，位置要取世界坐标才能正确拾取
+      s.photo.object.getWorldPosition(this.worldPos);
+      const local = v.copy(this.worldPos).applyMatrix4(this.camera.matrixWorldInverse);
       const depth = -local.z;
       if (depth <= 0.1) continue;
 
-      v.copy(s.pos).project(this.camera);
+      v.copy(this.worldPos).project(this.camera);
       const cx = v.x * 0.5 + 0.5;
       const cy = -v.y * 0.5 + 0.5;
       // 照片在屏幕上的半宽 / 半高（归一化坐标）
@@ -348,12 +378,13 @@ export class ParticleWorld {
   }[] {
     const v = new THREE.Vector3();
     return this.slots.map((s) => {
-      v.copy(s.pos).project(this.camera);
+      s.photo.object.getWorldPosition(this.worldPos);
+      v.copy(this.worldPos).project(this.camera);
       return {
         id: s.id.slice(0, 4),
-        x: +s.pos.x.toFixed(2),
-        y: +s.pos.y.toFixed(2),
-        z: +s.pos.z.toFixed(2),
+        x: +this.worldPos.x.toFixed(2),
+        y: +this.worldPos.y.toFixed(2),
+        z: +this.worldPos.z.toFixed(2),
         scale: +s.scale.toFixed(2),
         op: +s.photo.opacity.toFixed(2),
         sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth),
@@ -498,17 +529,34 @@ export class ParticleWorld {
       u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.2);
     }
 
+    // 手势轻推：整层（装饰粒子 + 照片）一起偏转，形状不变
+    const swayK = Math.min(1, dt * 2.2);
+    this.stage.rotation.y += (this.swayNx * 0.16 - this.stage.rotation.y) * swayK;
+    this.stage.rotation.x += (-this.swayNy * 0.1 - this.stage.rotation.x) * swayK;
+
     const k = Math.min(1, dt * 3.4);
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
     for (const s of this.slots) {
       s.photo.update(now);
       s.pos.lerp(s.targetPos, k);
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
       s.photo.setOpacity(op);
+      s.photo.yaw += (s.targetYaw - s.photo.yaw) * k;
+      s.photo.pitch += (s.targetPitch - s.photo.pitch) * k;
+      s.photo.curveR += (s.targetCurveR - s.photo.curveR) * k;
+      s.photo.setCurve(s.photo.curveR);
       s.photo.object.position.copy(s.pos);
       s.photo.object.scale.setScalar(s.scale);
-      // 面向相机（billboard）
-      s.photo.object.quaternion.copy(this.camera.quaternion);
+      if (s.id === this.focusedId) {
+        // 聚焦时正对镜头，并恢复照片的原貌
+        s.photo.object.quaternion.copy(this.camera.quaternion);
+        s.photo.setFuse(0);
+      } else {
+        euler.set(s.photo.pitch, s.photo.yaw, 0);
+        s.photo.object.quaternion.setFromEuler(euler);
+        s.photo.setFuse(1);
+      }
     }
 
     this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);

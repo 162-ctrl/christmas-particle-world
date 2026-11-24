@@ -18,10 +18,18 @@ export interface PhotoCardOptions {
 }
 
 const cardVert = /* glsl */ `
+  uniform float uCurveR;
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec3 p = position;
+    // 把平面卷成柱面：照片像"贴"在树/星球表面上，而不是举在面前的一张卡
+    if (uCurveR > 0.001) {
+      float th = p.x / uCurveR;
+      p.x = uCurveR * sin(th);
+      p.z = uCurveR * cos(th) - uCurveR;
+    }
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }
 `;
 
@@ -32,17 +40,24 @@ const cardFrag = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   uniform float uGlow;
+  uniform float uFuse;
+  uniform vec2 uDust;
   varying vec2 vUv;
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    // 四边柔和淡出：照片边缘融进星空，而不是贴在场景里的一张硬边卡片
+    // 边缘不是淡出，而是随机"碎成星尘"，和粒子世界的语言一致
     vec2 d = min(vUv, 1.0 - vUv);
     float edge = smoothstep(0.0, uSoft, min(d.x, d.y));
-    // 极轻微的呼吸亮度，让照片像一片"活着"的光
+    float grain = fract(sin(dot(floor(vUv * uDust), vec2(12.9898, 78.233))) * 43758.5453);
+    float keep = step(grain, 0.35 + 0.65 * edge);
+    // uFuse=1：暗部变透明，照片像"长"进粒子形状里；uFuse=0：完整还原照片
+    float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+    float vis = smoothstep(0.02, 0.32, lum);
+    float alpha = tex.a * keep * uOpacity * mix(1.0, 0.2 + 0.8 * vis, uFuse);
     float breathe = 0.96 + 0.04 * sin(uTime * 0.9 + uSeed * 6.2831);
     vec3 col = tex.rgb * breathe * uGlow;
-    gl_FragColor = vec4(col, tex.a * edge * uOpacity);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -63,6 +78,10 @@ export class PhotoCard {
   private mixDur = 0;
   private mixEase: (t: number) => number = easeInOutCubic;
   private turbulence = 0.32;
+  /** 贴合形状的朝向与包裹半径（由 World 逐帧平滑推近目标值） */
+  yaw = 0;
+  pitch = 0;
+  curveR = 0;
   private readonly dir: THREE.Vector3;
   private readonly spin: THREE.Vector3;
   private readonly sourceUrl?: string;
@@ -73,16 +92,22 @@ export class PhotoCard {
     this.planeWidth = planeW;
     this.sourceUrl = opts.sourceUrl;
 
-    const geo = new THREE.PlaneGeometry(planeW, planeH);
+    const geo = new THREE.PlaneGeometry(planeW, planeH, 48, 1);
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: texture },
         uOpacity: { value: 1 },
-        // 边缘淡出宽度（UV 比例）：0.11 ≈ 照片短边的 11%，整圈融进星空
-        uSoft: { value: 0.11 },
+        // 边缘碎成星尘的宽度（UV 比例）
+        uSoft: { value: 0.22 },
         uTime: { value: 0 },
         uSeed: { value: Math.random() },
         uGlow: { value: 1.08 },
+        // 柱面包裹半径：0 = 平面（盒面/自由空间），>0 = 贴合树/球表面
+        uCurveR: { value: 0 },
+        // 星尘颗粒密度
+        uDust: { value: new THREE.Vector2(150, 190) },
+        // 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片
+        uFuse: { value: 1 },
       },
       vertexShader: cardVert,
       fragmentShader: cardFrag,
@@ -141,6 +166,16 @@ export class PhotoCard {
 
   setOpacity(v: number): void {
     this.material.uniforms.uOpacity.value = v;
+  }
+
+  /** 贴合形状的包裹半径：0 = 平面；给出值时照片会卷成柱面贴在表面 */
+  setCurve(radius: number): void {
+    this.material.uniforms.uCurveR.value = Math.max(0, radius);
+  }
+
+  /** 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片 */
+  setFuse(v: number): void {
+    this.material.uniforms.uFuse.value = v;
   }
 
   /** 相片自身的悬浮位移 / 倾斜；World 只负责外层 group 的位置、缩放与朝向 */
