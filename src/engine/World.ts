@@ -4,18 +4,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ParticlePhoto, easeInOutCubic, easeOutExpo, PLANE_H } from './ParticlePhoto';
+import { PhotoCard, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoCard';
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 
 export interface SlotEntry {
   id: string;
-  photo: ParticlePhoto;
+  photo: PhotoCard;
 }
 
 interface Slot {
   id: string;
-  photo: ParticlePhoto;
+  photo: PhotoCard;
   pos: THREE.Vector3;
   targetPos: THREE.Vector3;
   scale: number;
@@ -73,7 +73,7 @@ export class ParticleWorld {
     this.controls.minDistance = 6;
     this.controls.maxDistance = 60;
     // 静止一小会儿后镜头极缓慢地环绕，让画面"活"着；一旦交互立刻停下
-    this.controls.autoRotateSpeed = 0.35;
+    this.controls.autoRotateSpeed = 0.12;
     this.controls.addEventListener('start', this.onInteractStart);
     this.controls.addEventListener('end', this.onInteractEnd);
     this.controls.saveState();
@@ -163,7 +163,7 @@ export class ParticleWorld {
     for (const slot of [...this.slots]) {
       const stillThere = want.has(slot.id) && want.get(slot.id) === slot.photo;
       if (!stillThere) {
-        this.scene.remove(slot.photo.points);
+        this.scene.remove(slot.photo.object);
         slot.photo.dispose();
         this.slots = this.slots.filter((s) => s !== slot);
       }
@@ -171,8 +171,8 @@ export class ParticleWorld {
     // 新增
     for (const entry of entries) {
       if (this.slots.some((s) => s.id === entry.id && s.photo === entry.photo)) continue;
-      this.scene.add(entry.photo.points);
-      // 新照片从星尘聚合成照片，作为入场动画
+      this.scene.add(entry.photo.object);
+      // 新照片从远处飘入并淡入，作为入场动画
       if (entry.photo.mix <= 0.001) entry.photo.animateMix(1, 1.6, easeInOutCubic);
       this.slots.push({
         id: entry.id,
@@ -317,12 +317,41 @@ export class ParticleWorld {
     return blob;
   }
 
-  get totalParticles(): number {
-    return this.slots.reduce((sum, s) => sum + s.photo.count, 0);
+  /** 环境装饰的粒子总数（照片本身已经是图像，不再算粒子） */
+  get decorParticles(): number {
+    if (!this.decor) return 0;
+    return (this.decor.points.geometry.getAttribute('position') as THREE.BufferAttribute).count;
   }
 
   get slotCount(): number {
     return this.slots.length;
+  }
+
+  /** 调试用：每张照片当前的位置 / 缩放 / 不透明度 / 屏幕投影 */
+  get slotDebug(): {
+    id: string;
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    op: number;
+    sx: number;
+    sy: number;
+  }[] {
+    const v = new THREE.Vector3();
+    return this.slots.map((s) => {
+      v.copy(s.pos).project(this.camera);
+      return {
+        id: s.id.slice(0, 4),
+        x: +s.pos.x.toFixed(2),
+        y: +s.pos.y.toFixed(2),
+        z: +s.pos.z.toFixed(2),
+        scale: +s.scale.toFixed(2),
+        op: +s.photo.opacity.toFixed(2),
+        sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth),
+        sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight),
+      };
+    });
   }
 
   /* ---------------------------- 氛围构建 --------------------------- */
@@ -443,7 +472,6 @@ export class ParticleWorld {
     this.starsMat.uniforms.uPixelRatio.value = pr;
     this.snowMat.uniforms.uPixelRatio.value = pr;
     if (this.decor) this.decor.mat.uniforms.uPixelRatio.value = pr;
-    for (const s of this.slots) s.photo.material.uniforms.uPixelRatio.value = pr;
   };
 
   private tick = (): void => {
@@ -463,11 +491,10 @@ export class ParticleWorld {
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
       s.photo.setOpacity(op);
-      s.photo.points.position.copy(s.pos);
-      s.photo.points.scale.setScalar(s.scale);
+      s.photo.object.position.copy(s.pos);
+      s.photo.object.scale.setScalar(s.scale);
       // 面向相机（billboard）
-      s.photo.points.quaternion.copy(this.camera.quaternion);
-      s.photo.points.rotateX(0);
+      s.photo.object.quaternion.copy(this.camera.quaternion);
     }
 
     this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);

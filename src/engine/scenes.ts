@@ -65,44 +65,42 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
 
   switch (scene) {
     case 'tree': {
-      // 像挂装饰球一样分层绕树：照片少时上下分布，多了再分圈
-      const rows = Math.max(1, Math.min(4, n <= 3 ? n : Math.ceil(n / 2.5)));
-      const row = index % rows;
-      const perRow = Math.ceil(n / rows);
-      const idxInRow = Math.floor(index / rows);
-      const tRow = (row + 0.5) / rows;
-      const coneR = 3.35 * (1 - tRow * 0.93);
-      const radius = Math.max(1.95, coneR * 1.06);
-      const angle = (idxInRow / perRow) * TAU + row * 0.85 + 0.6;
+      // 照片像一面浮在树前的相片墙：整齐、清澈，不与粒子树叠在一起
+      const cols = n <= 3 ? n : 3;
+      const rows = Math.ceil(n / cols);
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const gapX = 4.6;
+      const gapY = Math.min(4.2, 8.2 / Math.max(1, rows));
       return {
-        x: Math.sin(angle) * radius,
-        y: -3.3 + tRow * 6.6,
-        z: Math.cos(angle) * radius,
-        scale: n <= 2 ? 0.42 : n <= 4 ? 0.36 : 0.3,
-        yaw: angle,
+        x: (col - (cols - 1) / 2) * gapX,
+        y: ((rows - 1) / 2 - row) * gapY + 0.4,
+        z: 3.4 - Math.abs(col - (cols - 1) / 2) * 0.32,
+        scale: n <= 2 ? 0.5 : n <= 4 ? 0.42 : 0.34,
+        yaw: 0,
       };
     }
     case 'planet': {
       // 斐波那契球面，照片朝外贴在球壳上
       const phi = Math.acos(1 - 2 * t);
       const theta = Math.PI * (1 + Math.sqrt(5)) * index;
-      const r = 6.1;
+      const r = 7.8;
       const x = Math.sin(phi) * Math.cos(theta) * r;
       const y = Math.cos(phi) * r * 0.92;
       const z = Math.sin(phi) * Math.sin(theta) * r;
       return { x, y, z, scale: 0.3, yaw: Math.atan2(x, z) };
     }
     case 'galaxy': {
-      // 两条旋臂
+      // 两条旋臂，照片浮在盘面上方，像被星系托着的记忆
       const arm = index % 2 === 0 ? 0 : Math.PI;
       const r = 3.2 + (index / n) * 6.4;
       const theta = arm + r * 0.62 + rand(-0.12, 0.12);
       return {
         x: Math.cos(theta) * r,
-        y: rand(-0.7, 0.7) + (r < 4.5 ? 0.5 : 0),
+        y: 1.5 + rand(0, 1.6) + (r < 4.5 ? 0.5 : 0),
         z: Math.sin(theta) * r * 0.86,
-        scale: 0.28,
-        yaw: Math.atan2(Math.cos(theta), Math.sin(theta)),
+        scale: 0.3,
+        yaw: 0,
       };
     }
     case 'gift': {
@@ -120,18 +118,18 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
         { x: u, y: h, z: v, yaw: 0 },
         { x: u, y: -h, z: v, yaw: 0 },
       ][face];
-      return { ...base, scale: 0.26, yaw: base.yaw + Math.PI };
+      return { ...base, scale: 0.3, yaw: base.yaw + Math.PI };
     }
     default: {
-      // 自由空间：一条缓慢展开的弧
-      const step = Math.min(0.62, (Math.PI * 0.8) / Math.max(1, n - 1));
+      // 自由空间：一条缓慢展开的弧，照片像铺开在眼前
+      const step = Math.min(0.52, (Math.PI * 0.7) / Math.max(1, n - 1));
       const a = (index - (n - 1) / 2) * step;
-      const radius = 13;
+      const radius = 6.4;
       return {
         x: Math.sin(a) * radius,
-        y: 0,
-        z: Math.cos(a) * radius - radius + 1.2,
-        scale: n === 1 ? 1 : 0.78,
+        y: 0.2,
+        z: Math.cos(a) * radius - radius + 2.4,
+        scale: n === 1 ? 0.62 : n <= 4 ? 0.44 : 0.34,
         yaw: -a,
       };
     }

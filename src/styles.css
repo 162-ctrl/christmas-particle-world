@@ -750,6 +750,13 @@ button.on {
   cursor: default;
 }
 
+.gesture-debug.slots {
+  bottom: auto;
+  top: 128px;
+  width: 214px;
+  font-size: 10px;
+}
+
 @media (max-width: 720px) {
   #hint {
     display: none;

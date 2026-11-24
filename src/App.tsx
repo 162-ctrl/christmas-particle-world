@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { ParticleWorld } from './engine/World';
-import { ParticlePhoto } from './engine/ParticlePhoto';
-import { sampleImage, particleBudget } from './engine/sampling';
+import { PhotoCard } from './engine/PhotoCard';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
 import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gestures/useHandControl';
@@ -22,26 +22,15 @@ interface Item {
   url: string;
 }
 
-const MAX_TOTAL_PARTICLES = 90_000;
-const MIN_PER_PHOTO = 9_000;
-
 function makeId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-/** 当前已载入照片数越多，每张分到的粒子越少，保证总预算不失控 */
-function budgetFor(existing: number): number {
-  const base = particleBudget();
-  if (existing <= 0) return base;
-  const share = Math.floor(MAX_TOTAL_PARTICLES / (existing + 1));
-  return Math.max(MIN_PER_PHOTO, Math.min(base, share));
-}
-
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<ParticleWorld | null>(null);
-  const photosRef = useRef<Map<string, ParticlePhoto>>(new Map());
+  const photosRef = useRef<Map<string, PhotoCard>>(new Map());
   const fileRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<number>(0);
   const itemsRef = useRef<Item[]>([]);
@@ -84,20 +73,29 @@ export default function App() {
       .filter((it) => photosRef.current.has(it.stored.id))
       .map((it) => ({ id: it.stored.id, photo: photosRef.current.get(it.stored.id)! }));
     world.sync(entries);
-    setParticles(world.totalParticles);
+    setParticles(world.decorParticles);
   }, []);
 
-  /** 把一张已入库照片变成粒子；返回是否成功 */
+  /** 把一张已入库照片变成世界里的"光片"；返回是否成功 */
   const register = useCallback(
     async (stored: StoredPhoto, flashOnError = true): Promise<boolean> => {
       if (photosRef.current.has(stored.id)) return true;
       try {
-        const bitmap = await createImageBitmap(stored.blob);
-        const set = sampleImage(bitmap, stored.width, stored.height, budgetFor(itemsRef.current.length));
-        bitmap.close?.();
-        const photo = new ParticlePhoto(set, {
-          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-        });
+        // 用 HTMLImageElement 而不是 ImageBitmap：three 的 flipY 对 ImageBitmap 无效，
+        // 直接用会上下颠倒。
+        const img = new Image();
+        const objUrl = URL.createObjectURL(stored.blob);
+        img.src = objUrl;
+        await img.decode();
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.needsUpdate = true;
+        const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+        // objectURL 交给卡片自己管，等卡片销毁时再撤销（否则纹理可能还没上传就被回收）
+        const photo = new PhotoCard(tex, aspect, { sourceUrl: objUrl });
         photosRef.current.set(stored.id, photo);
         setItems((prev) => {
           const next = prev.some((i) => i.stored.id === stored.id)
@@ -222,7 +220,7 @@ export default function App() {
         }
       }
       setBusy(false);
-      if (ok) flash(ok === 1 ? '照片已粒子化' : `已加入 ${ok} 张照片`);
+      if (ok) flash(ok === 1 ? '照片已加入' : `已加入 ${ok} 张照片`);
     },
     [flash, register],
   );
@@ -499,7 +497,7 @@ export default function App() {
         e.preventDefault();
         const world = worldRef.current;
         if (!world) return;
-        const first = photosRef.current.values().next().value as ParticlePhoto | undefined;
+        const first = photosRef.current.values().next().value as PhotoCard | undefined;
         if (!first) return;
         if (first.mix > 0.5) world.scatterAll();
         else world.gatherAll();
@@ -580,7 +578,7 @@ export default function App() {
           <span>{fps} FPS</span>
         </div>
         <div className="pill">
-          <span>{particles.toLocaleString('en-US')} 粒子</span>
+          <span>{particles.toLocaleString('en-US')} 装饰粒子</span>
         </div>
         <button className="pill help-open" aria-label="使用说明" onClick={() => setShowHelp(true)}>
           ?
@@ -623,7 +621,7 @@ export default function App() {
 
       {!hasPhotos && booted && (
         <div className="empty-hint">
-          <h2>把你的照片变成一片星尘</h2>
+          <h2>把你的照片挂进这个星夜</h2>
           <p>拖入照片 · 或点下面的「上传照片」/「示例照片」</p>
         </div>
       )}
@@ -639,7 +637,7 @@ export default function App() {
 
       <div id="hint">
         <div>
-          <b>拖拽</b> 旋转 · <b>滚轮</b> 缩放 · <b>空格</b> 聚合 / 扩散 · <b>R</b> 复位
+          <b>拖拽</b> 旋转 · <b>滚轮</b> 缩放 · <b>空格</b> 散开 / 归位 · <b>R</b> 复位
         </div>
         <div>
           <b>点击缩略图</b> 聚焦 · <b>Esc</b> 退出聚焦
@@ -700,13 +698,13 @@ export default function App() {
               <path d="M12 3v6m0 6v6M3 12h6m6 0h6" />
               <circle cx="12" cy="12" r="2.2" />
             </svg>
-            聚合
+            归位
           </button>
           <button disabled={!hasPhotos} onClick={() => { worldRef.current?.scatterAll(); ambience.whoosh(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l4 4m8-4-4 4M6 18l4-4m8 4-4-4" />
             </svg>
-            扩散
+            散开
           </button>
           <button disabled={!hasPhotos} onClick={() => { worldRef.current?.reformAll(); ambience.whoosh(true, 0.8); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -761,6 +759,26 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      {debugHud && (
+        <div className="gesture-debug slots">
+          <div className="row">
+            <span>照片槽位</span>
+            <b>{worldRef.current?.slotCount ?? 0}</b>
+          </div>
+          {(worldRef.current?.slotDebug ?? []).map((s) => (
+            <div className="row" key={s.id}>
+              <span>{s.id}</span>
+              <b>
+                {s.x} / {s.y} / {s.z}
+              </b>
+              <i>
+                {s.scale} · {s.op} · {s.sx},{s.sy}
+              </i>
+            </div>
+          ))}
+        </div>
+      )}
 
       {debugHud && hands.debugInfo && (
         <div className="gesture-debug">
@@ -821,7 +839,7 @@ export default function App() {
         <div className="dropzone">
           <div className="box">
             <h2>松手即可加入</h2>
-            <p>照片会立即变成粒子 · 数据只留在这台电脑</p>
+            <p>照片会在本地载入 · 数据只留在这台电脑</p>
           </div>
         </div>
       )}
