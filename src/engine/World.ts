@@ -4,18 +4,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PhotoCard, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoCard';
+import { PhotoPoints, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoPoints';
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 
 export interface SlotEntry {
   id: string;
-  photo: PhotoCard;
+  photo: PhotoPoints;
 }
 
 interface Slot {
   id: string;
-  photo: PhotoCard;
+  photo: PhotoPoints;
   pos: THREE.Vector3;
   targetPos: THREE.Vector3;
   scale: number;
@@ -59,6 +59,11 @@ export class ParticleWorld {
   /** 照片沉入形状内部的程度（0 = 表面，1 = 最里） */
   private embed = 0.55;
   private readonly worldPos = new THREE.Vector3();
+  /** 指针（鼠标 / 手势）的屏幕归一化坐标；null 表示没有指针 */
+  private pointerNdc: THREE.Vector2 | null = null;
+  private readonly pointerLocal = new THREE.Vector3();
+  private readonly pointerRay = new THREE.Ray();
+  private readonly pointerPlane = new THREE.Plane();
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
     this.fpsCb = opts.onFps;
@@ -250,8 +255,7 @@ export class ParticleWorld {
     });
   }
 
-  /** 融合强度：0 = 照片贴在形状表面（清楚），1 = 埋进形状内部（更像图案的一部分） */
-  setEmbed(v: number): void {
+  /** 融合强度：0 = 照片贴在形状表面（清楚），1 = 埋进形状内部（更像图案的一部分） */  setEmbed(v: number): void {
     this.embed = Math.max(0, Math.min(1, v));
     this.layout();
   }
@@ -260,6 +264,16 @@ export class ParticleWorld {
   setHandSway(nx: number, ny: number): void {
     this.swayNx = Math.max(-1, Math.min(1, nx));
     this.swayNy = Math.max(-1, Math.min(1, ny));
+  }
+
+  /** 指针（鼠标 / 手势光标）的屏幕归一化坐标：照片粒子会被它推开 */
+  setPointerNdc(nx: number | null, ny = 0): void {
+    if (nx === null || !Number.isFinite(nx) || !Number.isFinite(ny)) {
+      this.pointerNdc = null;
+      return;
+    }
+    if (!this.pointerNdc) this.pointerNdc = new THREE.Vector2();
+    this.pointerNdc.set(nx, ny);
   }
 
   focus(id: string | null): void {
@@ -567,8 +581,32 @@ export class ParticleWorld {
 
     const k = Math.min(1, dt * 3.4);
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+    // 指针 → stage 本地空间的一个点：照片粒子被它推开，离开后自动弹回
+    let pointerReady = false;
+    if (this.pointerNdc) {
+      this.pointerRay.origin.copy(this.camera.position);
+      this.camera.getWorldDirection(this.pointerLocal).normalize();
+      this.pointerPlane.setFromNormalAndCoplanarPoint(
+        this.pointerLocal,
+        this.pointerRay.origin,
+      );
+      this.pointerRay.direction
+        .set(this.pointerNdc.x, this.pointerNdc.y, 0.5)
+        .unproject(this.camera)
+        .sub(this.camera.position)
+        .normalize();
+      const hit = this.pointerRay.intersectPlane(this.pointerPlane, this.worldPos);
+      if (hit) {
+        this.pointerLocal.copy(hit);
+        this.stage.worldToLocal(this.pointerLocal);
+        pointerReady = true;
+      }
+    }
+
     for (const s of this.slots) {
       s.photo.update(now);
+      s.photo.setPointer(pointerReady ? this.pointerLocal : null);
       s.pos.lerp(s.targetPos, k);
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;

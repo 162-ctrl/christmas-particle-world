@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ParticleWorld } from './engine/World';
-import { PhotoCard } from './engine/PhotoCard';
+import { PhotoPoints } from './engine/PhotoPoints';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
 import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gestures/useHandControl';
@@ -30,7 +30,7 @@ function makeId(): string {
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<ParticleWorld | null>(null);
-  const photosRef = useRef<Map<string, PhotoCard>>(new Map());
+  const photosRef = useRef<Map<string, PhotoPoints>>(new Map());
   const fileRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<number>(0);
   const itemsRef = useRef<Item[]>([]);
@@ -90,15 +90,12 @@ export default function App() {
         const objUrl = URL.createObjectURL(stored.blob);
         img.src = objUrl;
         await img.decode();
-        const tex = new THREE.Texture(img);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
-        tex.needsUpdate = true;
         const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
-        // objectURL 交给卡片自己管，等卡片销毁时再撤销（否则纹理可能还没上传就被回收）
-        const photo = new PhotoCard(tex, aspect, { sourceUrl: objUrl });
+        // 照片由粒子组成；照片越多，单张分到的粒子越少
+        const existing = photosRef.current.size;
+        const budget = Math.round(Math.min(26000, Math.max(9000, 62000 / (existing + 1))));
+        // objectURL 交给粒子照片自己管，等销毁时再撤销
+        const photo = new PhotoPoints(img, aspect, { budget, sourceUrl: objUrl });
         photosRef.current.set(stored.id, photo);
         setItems((prev) => {
           const next = prev.some((i) => i.stored.id === stored.id)
@@ -154,11 +151,15 @@ export default function App() {
     const onPointerMove = (e: PointerEvent) => {
       if (downAt) return;
       const { nx, ny } = norm(e);
+      // 指针位置的粒子排斥场
+      world.setPointerNdc(nx * 2 - 1, -(ny * 2 - 1));
       canvas.style.cursor = world.pickAt(nx, ny, 1.0) ? 'pointer' : 'grab';
     };
+    const onPointerLeave = () => world.setPointerNdc(null);
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerleave', onPointerLeave);
 
     void (async () => {
       try {
@@ -180,6 +181,7 @@ export default function App() {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
       world.dispose();
       worldRef.current = null;
       photosRef.current.clear();
@@ -418,6 +420,11 @@ export default function App() {
       }
       // 手在画面里移动 → 整层粒子/照片轻微摆动，形状保持不变
       if (info.pointer) world.setHandSway(info.pointer.x * 2 - 1, info.pointer.y * 2 - 1);
+      // 指尖所在位置的粒子排斥场（和鼠标走同一套）
+      world.setPointerNdc(
+        info.pointer ? info.pointer.x * 2 - 1 : null,
+        info.pointer ? -(info.pointer.y * 2 - 1) : 0,
+      );
     }
 
     // 摄像头小窗里画骨架
@@ -514,7 +521,7 @@ export default function App() {
         e.preventDefault();
         const world = worldRef.current;
         if (!world) return;
-        const first = photosRef.current.values().next().value as PhotoCard | undefined;
+        const first = photosRef.current.values().next().value as PhotoPoints | undefined;
         if (!first) return;
         if (first.mix > 0.5) world.scatterAll();
         else world.gatherAll();
