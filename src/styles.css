@@ -536,6 +536,43 @@ button.on {
   background: #fff3d6;
 }
 
+/* 聚焦时右上角的返回入口（触屏没有 Esc 也能退出） */
+.focus-exit {
+  position: fixed;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 197, 128, 0.34);
+  background: rgba(12, 18, 32, 0.72);
+  color: #f2e3c4;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.focus-exit:hover {
+  background: rgba(30, 40, 62, 0.86);
+  border-color: rgba(232, 197, 128, 0.6);
+}
+
+.focus-exit svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* 使用说明 */
 .help-open {
   cursor: pointer;

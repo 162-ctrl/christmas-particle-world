@@ -570,6 +570,15 @@ export default function App() {
         </div>
       )}
 
+      {focused && (
+        <button className="focus-exit" onClick={() => clearFocus()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 6l-6 6 6 6" />
+          </svg>
+          退出聚焦
+        </button>
+      )}
+
       <div id="hint">
         <div>
           <b>拖拽</b> 旋转 · <b>滚轮</b> 缩放 · <b>空格</b> 聚合 / 扩散 · <b>R</b> 复位
