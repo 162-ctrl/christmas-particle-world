@@ -12,8 +12,6 @@
 | ![圣诞树](docs/screens/scene-tree.png) | ![聚焦](docs/screens/focus.png) |
 | ![照片星球](docs/screens/scene-planet.png) | ![星空回忆](docs/screens/scene-galaxy.png) |
 
-![礼物盒](docs/screens/scene-gift.png)
-
 ## 运行
 
 ```bash
