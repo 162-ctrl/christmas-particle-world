@@ -164,6 +164,9 @@ export function useHandControl(opts: HandControlOptions = {}): {
       // MediaPipe（约 400 KB）按需加载，不进首屏包
       const { HandTracker } = await import('./hands');
       if (demo) {
+        // ?hands=demo2：额外合成一只"法术手"，让它规律地张开/握拳，
+        // 用来在没有摄像头的环境里验证双手链路（扩散 / 聚合 / 双手缩放）。
+        const twoHands = new URLSearchParams(window.location.search).get('hands') === 'demo2';
         const tracker = await HandTracker.create({ mode: 'IMAGE', numHands: 2, mirror: true });
         trackerRef.current = tracker;
         const img = new Image();
@@ -174,7 +177,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
         runningRef.current = true;
         gestureState.current = createGestureState({ pointerSide });
         setStatus('running');
-        setMessage('演示模式：用静态照片驱动手势管线');
+        setMessage(twoHands ? '演示模式：合成双手，验证扩散 / 聚合' : '演示模式：用静态照片驱动手势管线');
         const t0 = performance.now();
         let last = t0;
         // 演示模式：把静态照片识别出的手平移到画面中央附近，横向巡航；
@@ -191,7 +194,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
           const phase = (now - t0) / 1000;
           const sweep = 0.5 + 0.3 * Math.sin(phase * 0.55);
           const bob = 0.52 + 0.06 * Math.sin(phase * 0.4);
-          const squeeze = 0.5 + 0.5 * Math.sin(phase * 1.1);
+          const squeeze = twoHands ? 1.8 : 0.5 + 0.5 * Math.sin(phase * 1.1);
           const hands = base.hands.map((h) => {
             const lm = h.landmarks.map((p) => ({
               ...p,
@@ -208,6 +211,36 @@ export function useHandControl(opts: HandControlOptions = {}): {
             };
             return { ...h, landmarks: lm, palm: lm[9], indexTip: lm[8] };
           });
+
+          if (twoHands && base.hands[0]) {
+            // 以识别到的静态手为模板合成"法术手"：指尖朝掌心收拢 = 握拳，
+            // 指尖远离掌心 = 张开。张开度是"指尖到腕距离 / 手长"，所以只缩放
+            // 指尖（而不是整只手）才能真正改变它。
+            const src = base.hands[0];
+            const palmSrc = src.landmarks[9];
+            const o = 0.5 + 0.5 * Math.sin(phase * 0.45); // 0=握拳 1=张开
+            const f = 0.3 + 1.8 * o;
+            const cx = 1 - palmSrc.x - 0.26;
+            const cy = 0.54;
+            const tipIdx = new Set([3, 4, 7, 8, 11, 12, 15, 16, 19, 20]);
+            const lm = src.landmarks.map((p, i) => {
+              const placedX = cx + (1 - p.x - (1 - palmSrc.x));
+              const placedY = cy + (p.y - palmSrc.y);
+              if (!tipIdx.has(i)) return { ...p, x: placedX, y: placedY };
+              return {
+                ...p,
+                x: cx + (placedX - cx) * f,
+                y: cy + (placedY - cy) * f,
+              };
+            });
+            hands.push({
+              ...src,
+              handedness: 'Left',
+              landmarks: lm,
+              palm: lm[9],
+              indexTip: lm[8],
+            });
+          }
           emit({ hands, has: hands.length > 0 }, dt);
         };
         rafRef.current = requestAnimationFrame(tick);

@@ -307,7 +307,7 @@ export default function App() {
 
   /* ----------------------------- 手势交互 ---------------------------- */
   const demoHands = useMemo(
-    () => new URLSearchParams(window.location.search).get('hands') === 'demo',
+    () => (new URLSearchParams(window.location.search).get('hands') || '').startsWith('demo'),
     [],
   );
   const pointerSide = useMemo<'left' | 'right'>(() => {
