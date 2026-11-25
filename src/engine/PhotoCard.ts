@@ -20,6 +20,7 @@ export interface PhotoCardOptions {
 const cardVert = /* glsl */ `
   uniform float uCurveR;
   varying vec2 vUv;
+  varying vec3 vPos;
   void main() {
     vUv = uv;
     vec3 p = position;
@@ -29,6 +30,7 @@ const cardVert = /* glsl */ `
       p.x = uCurveR * sin(th);
       p.z = uCurveR * cos(th) - uCurveR;
     }
+    vPos = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }
 `;
@@ -42,7 +44,12 @@ const cardFrag = /* glsl */ `
   uniform float uGlow;
   uniform float uFuse;
   uniform vec2 uDust;
+  // 指针在照片局部空间的位置：这里被"挖空"，由粒子接管
+  uniform vec3 uHole;
+  uniform float uHoleR;
+  uniform float uHoleOn;
   varying vec2 vUv;
+  varying vec3 vPos;
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
@@ -58,6 +65,10 @@ const cardFrag = /* glsl */ `
     float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
     float vis = smoothstep(0.02, 0.32, lum);
     float alpha = tex.a * keep * uOpacity * mix(1.0, 0.55 + 0.45 * vis, uFuse);
+    // 指针靠近的地方把照片"挖空"，露出来的位置由同位置的粒子接管（散成星尘）
+    float hd = distance(vPos, uHole);
+    float hole = smoothstep(uHoleR, uHoleR * 1.75, hd);
+    alpha *= mix(1.0, hole, uHoleOn);
     float breathe = 0.96 + 0.04 * sin(uTime * 0.9 + uSeed * 6.2831);
     vec3 col = tex.rgb * breathe * uGlow;
     gl_FragColor = vec4(col, alpha);
@@ -111,6 +122,9 @@ export class PhotoCard {
         uDust: { value: new THREE.Vector2(230, 290) },
         // 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片
         uFuse: { value: 1 },
+        uHole: { value: new THREE.Vector3(999, 999, 999) },
+        uHoleR: { value: 1.15 },
+        uHoleOn: { value: 0 },
       },
       vertexShader: cardVert,
       fragmentShader: cardFrag,
@@ -179,6 +193,19 @@ export class PhotoCard {
   /** 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片 */
   setFuse(v: number): void {
     this.material.uniforms.uFuse.value = v;
+  }
+
+  /** 指针在照片局部空间的"挖洞"位置；null = 没有指针，照片完整显示 */
+  setHole(p: THREE.Vector3 | null, radius = 1.15): void {
+    const u = this.material.uniforms.uHole.value as THREE.Vector3;
+    if (p) {
+      u.copy(p);
+      this.material.uniforms.uHoleOn.value = 1;
+    } else {
+      u.set(999, 999, 999);
+      this.material.uniforms.uHoleOn.value = 0;
+    }
+    this.material.uniforms.uHoleR.value = radius;
   }
 
   /** 相片自身的悬浮位移 / 倾斜；World 只负责外层 group 的位置、缩放与朝向 */

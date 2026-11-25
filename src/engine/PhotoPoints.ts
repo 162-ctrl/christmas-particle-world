@@ -1,15 +1,9 @@
 import * as THREE from 'three';
+import { PhotoCard, easeInOutCubic, PLANE_H } from './PhotoCard';
 
-/** 照片粒子的基准高度（世界坐标） */
-export const PLANE_H = 8.6;
-
-export function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
-export function easeOutExpo(t: number): number {
-  return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-}
+export { easeInOutCubic } from './PhotoCard';
+export { easeOutExpo } from './PhotoCard';
+export { PLANE_H } from './PhotoCard';
 
 export interface PhotoPointsOptions {
   /** 这张照片最多用多少颗粒子 */
@@ -36,6 +30,8 @@ const photoVert = /* glsl */ `
 
   varying vec3 vColor;
   varying float vAlpha;
+  varying float vNear;
+  varying float vBurst;
 
   void main() {
     vColor = color;
@@ -76,20 +72,30 @@ const photoVert = /* glsl */ `
     // 融合状态下暗部更淡，粒子形状里"透"出来
     float twinkle = 0.9 + 0.1 * sin(uTime * 2.1 + seed * 4.0);
     vAlpha = aAlpha * twinkle * mix(0.55, 1.0, uMix) * mix(1.0, 0.55 + 0.45 * aRand, uFuse);
+    // 只有"被扰动"的粒子才可见：静止时交给清晰的贴图，散开/被推开时才露出粒子
+    vNear = near;
+    vBurst = 1.0 - uMix;
   }
 `;
 
 const photoFrag = /* glsl */ `
   uniform float uOpacity;
+  uniform float uHoleOn;
   varying vec3 vColor;
   varying float vAlpha;
+  varying float vNear;
+  varying float vBurst;
 
   void main() {
     vec2 pc = gl_PointCoord - 0.5;
     float d = length(pc) * 2.0;
     if (d > 1.0) discard;
+    // 静止时粒子让位给清晰贴图：只有被推开或整团散开时才显形
+    float reveal = max(smoothstep(0.04, 0.45, vNear), smoothstep(0.02, 0.4, vBurst));
+    float vis = mix(1.0, reveal, uHoleOn);
+    if (vis < 0.01) discard;
     float a = exp(-d * d * 2.6);
-    gl_FragColor = vec4(vColor, a * vAlpha * uOpacity);
+    gl_FragColor = vec4(vColor, a * vAlpha * uOpacity * vis);
   }
 `;
 
@@ -97,10 +103,12 @@ const srgbToLinear = (v: number): number =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 
 export class PhotoPoints {
-  readonly object: THREE.Points;
+  readonly object: THREE.Group;
   readonly material: THREE.ShaderMaterial;
   readonly planeWidth: number;
   readonly count: number;
+  readonly card: PhotoCard;
+  readonly points: THREE.Points;
 
   yaw = 0;
   pitch = 0;
@@ -115,6 +123,8 @@ export class PhotoPoints {
   private opacityValue = 1;
   private turbulence = 0.35;
   private readonly sourceUrl?: string;
+  private pointerOn = false;
+  private readonly holeLocal = new THREE.Vector3();
 
   constructor(source: HTMLImageElement, aspect: number, opts: PhotoPointsOptions = {}) {
     this.sourceUrl = opts.sourceUrl;
@@ -201,13 +211,14 @@ export class PhotoPoints {
         uTime: { value: 0 },
         uMix: { value: 0 },
         uTurb: { value: this.turbulence },
-        uSize: { value: 30 },
+        uSize: { value: 13 },
         uPixelRatio: { value: Math.min(2, window.devicePixelRatio || 1) },
         uPointer: { value: new THREE.Vector3(999, 999, 999) },
         uPush: { value: 0.85 },
         uRadius: { value: 1.15 },
         uFuse: { value: 0.9 },
         uOpacity: { value: 1 },
+        uHoleOn: { value: 0 },
       },
       vertexShader: photoVert,
       fragmentShader: photoFrag,
@@ -217,8 +228,23 @@ export class PhotoPoints {
       depthTest: true,
     });
 
-    this.object = new THREE.Points(geometry, this.material);
-    this.object.frustumCulled = false;
+    this.object = new THREE.Group();
+    this.points = new THREE.Points(geometry, this.material);
+    this.points.frustumCulled = false;
+
+    // 一张"清晰的同一张照片"垫在粒子下面：静止时看到的是它，
+    // 指针靠近处会被挖空，由上面那层粒子接管 —— 于是既清晰又能散成星尘。
+    const texture = new THREE.Texture(source);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    this.card = new PhotoCard(texture, Number.isFinite(aspect) && aspect > 0 ? aspect : 1, {
+      sourceUrl: opts.sourceUrl,
+    });
+    this.object.add(this.card.object);
+    this.object.add(this.points);
   }
 
   get mix(): number {
@@ -233,11 +259,21 @@ export class PhotoPoints {
     return this.count;
   }
 
-  /** 指针在 stage 本地空间的位置（世界坐标 → 由 World 负责换算） */
+  /** 指针位置（世界坐标）：粒子被推开，贴图在同一处挖洞 */
   setPointer(p: THREE.Vector3 | null): void {
     const u = this.material.uniforms.uPointer.value as THREE.Vector3;
-    if (p) u.copy(p);
-    else u.set(999, 999, 999);
+    if (p) {
+      this.object.updateWorldMatrix(true, false);
+      this.holeLocal.copy(p);
+      this.object.worldToLocal(this.holeLocal);
+      u.copy(this.holeLocal);
+      this.pointerOn = true;
+    } else {
+      u.set(999, 999, 999);
+      this.pointerOn = false;
+    }
+    this.material.uniforms.uHoleOn.value = this.pointerOn ? 1 : 0;
+    this.card.setHole(this.pointerOn ? this.holeLocal : null);
   }
 
   setPointerStrength(v: number): void {
@@ -257,10 +293,13 @@ export class PhotoPoints {
   setCurve(r: number): void {
     this.curveR = r;
     this.material.uniforms.uCurveR.value = r;
+    this.card.setCurve(r);
   }
 
   setFuse(v: number): void {
-    this.material.uniforms.uFuse.value = Math.max(0, Math.min(1, v));
+    const f = Math.max(0, Math.min(1, v));
+    this.material.uniforms.uFuse.value = f;
+    this.card.setFuse(f);
   }
 
   setPixelRatio(pr: number): void {
@@ -296,11 +335,15 @@ export class PhotoPoints {
       if (t >= 1) this.mixDur = 0;
       this.material.uniforms.uMix.value = this.mixValue;
     }
+    // 贴图只在"聚拢"时存在：散开时让位给粒子
+    this.card.setOpacity(this.opacityValue * Math.pow(Math.max(0, this.mixValue), 0.5));
+    this.card.update(timeSec);
   }
 
   dispose(): void {
-    this.object.geometry.dispose();
+    this.points.geometry.dispose();
     this.material.dispose();
-    if (this.sourceUrl) URL.revokeObjectURL(this.sourceUrl);
+    // 贴图、几何与 objectURL 由 PhotoCard 统一释放
+    this.card.dispose();
   }
 }

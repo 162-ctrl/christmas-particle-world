@@ -91,9 +91,10 @@ export default function App() {
         img.src = objUrl;
         await img.decode();
         const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
-        // 照片由粒子组成；照片越多，单张分到的粒子越少
+        // 照片由粒子组成；静止时由清晰的同一张贴图显示，粒子只在被拨开处露出来，
+        // 所以粒子数不需要很密（省 GPU）
         const existing = photosRef.current.size;
-        const budget = Math.round(Math.min(26000, Math.max(9000, 62000 / (existing + 1))));
+        const budget = Math.round(Math.min(9000, Math.max(4500, 18000 / (existing + 1))));
         // objectURL 交给粒子照片自己管，等销毁时再撤销
         const photo = new PhotoPoints(img, aspect, { budget, sourceUrl: objUrl });
         photosRef.current.set(stored.id, photo);

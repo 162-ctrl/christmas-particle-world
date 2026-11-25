@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>photo points test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b16; overflow: hidden; }
+  canvas { display: block; }
+  #hint { position: fixed; left: 16px; bottom: 14px; color: #8ea0c4; font: 13px/1.6 system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="hint">鼠标移动 → 照片被拨开成粒子；离开 → 复原</div>
+<script type="module">
+import * as THREE from 'three';
+import { PhotoPoints } from '/src/engine/PhotoPoints.ts';
+import { drawDemoArtwork } from '/prototype/demo-art.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b16);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 0, 15);
+
+// 用程序化示例图当"照片"
+const canvas = drawDemoArtwork();
+const img = new Image();
+img.src = canvas.toDataURL('image/png');
+await img.decode();
+
+const photo = new PhotoPoints(img, img.naturalWidth / img.naturalHeight, { budget: 9000 });
+photo.object.position.set(0, 0, 0);
+photo.object.scale.setScalar(1.1);
+photo.setCurve(0);
+photo.setFuse(0);
+photo.animateMix(1, 0.6);
+scene.add(photo.object);
+
+const pointer = new THREE.Vector3(999, 999, 999);
+let hasPointer = false;
+window.addEventListener('pointermove', (e) => {
+  const nx = (e.clientX / window.innerWidth) * 2 - 1;
+  const ny = -((e.clientY / window.innerHeight) * 2 - 1);
+  pointer.set(nx * 7.5, ny * 5, 1.5);
+  hasPointer = true;
+});
+window.addEventListener('pointerleave', () => { hasPointer = false; });
+
+renderer.setAnimationLoop((ms) => {
+  const t = ms / 1000;
+  photo.update(t);
+  photo.setPointer(hasPointer ? pointer : null);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
