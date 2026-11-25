@@ -536,7 +536,7 @@ button.on {
   background: #fff3d6;
 }
 
-/* 磁吸命中一张照片：光标放大 + 外圈高亮，告诉用户"捏合就会聚焦它" */
+/* 磁吸命中一张照片：光标放大 + 外圈高亮；停满 0.55s 自动聚焦 */
 #hand-cursor.target {
   width: 46px;
   height: 46px;
@@ -546,8 +546,23 @@ button.on {
   box-shadow: 0 0 28px rgba(255, 214, 130, 0.75), inset 0 0 16px rgba(255, 226, 168, 0.45);
 }
 
+/* 停留进度环：--hold 由 JS 写入 0..1，用户能看到"再停一下就选中" */
+#hand-cursor.target::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(
+    rgba(255, 236, 190, 0.95) calc(var(--hold, 0) * 360deg),
+    rgba(255, 236, 190, 0.12) 0deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%);
+  mask: radial-gradient(circle, transparent 62%, #000 64%);
+  transition: none;
+}
+
 #hand-cursor.target::before {
-  content: '捏合聚焦';
+  content: '停一下选中';
   position: absolute;
   top: 50px;
   left: 50%;

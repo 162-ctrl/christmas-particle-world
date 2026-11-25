@@ -55,6 +55,8 @@ export default function App() {
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const handTargetRef = useRef<string | null>(null);
+  /** 手势"悬停停留"选择：光标停在同一张照片上的累计时间 */
+  const hoverRef = useRef<{ id: string | null; ms: number; out: number }>({ id: null, ms: 0, out: 0 });
   const focusedRef = useRef<string | null>(null);
   const sceneRef = useRef<SceneId>('tree');
   const embedRef = useRef(0.55);
@@ -316,9 +318,11 @@ export default function App() {
     flash('已导出当前画面');
   }, [flash]);
 
-  const clearFocus = useCallback(() => {    focusedRef.current = null;
+  const clearFocus = useCallback(() => {
+    focusedRef.current = null;
     setFocused(null);
     worldRef.current?.focus(null);
+    hoverRef.current.ms = 0;
   }, []);
 
   /* ----------------------------- 手势交互 ---------------------------- */
@@ -411,6 +415,33 @@ export default function App() {
       setHandTarget(id);
     }
 
+    // 悬停停留 = 选中：光标在同一张照片上停 0.55s 就聚焦，移开 0.9s 自动退出。
+    // 不再依赖捏合（用户反馈：捏合时手型变化很难稳定命中）。
+    if (info.pointer) {
+      const h = hoverRef.current;
+      if (id) {
+        if (h.id === id) h.ms += 28;
+        else {
+          h.id = id;
+          h.ms = 0;
+        }
+        h.out = 0;
+        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, h.ms / 550)));
+        if (h.ms >= 550 && focusedRef.current !== id) {
+          focusPhoto(id);
+          h.ms = -1e9;
+        }
+      } else {
+        h.id = null;
+        h.ms = 0;
+        if (cursor) cursor.style.setProperty('--hold', '0');
+        if (focusedRef.current) {
+          h.out += 28;
+          if (h.out > 900) clearFocus();
+        }
+      }
+    }
+
     if (world) {
       if (frame.hands.length >= 2) {
         const [a, b] = frame.hands;
@@ -460,11 +491,13 @@ export default function App() {
     (evt: GestureEvent) => {
       if (evt.type === 'pinch') {
         const id = handTargetRef.current;
-        if (id) focusPhoto(id);
-      } else if (evt.type === 'spread') {
+        if (id && focusedRef.current !== id) focusPhoto(id);
+      } else if (evt.type === 'swipeDown' || evt.type === 'spread') {
+        // 手掌快速下挥：散开（张开手不稳，改用挥掌）
         worldRef.current?.scatterAll();
         ambience.whoosh(true);
-      } else if (evt.type === 'fist') {
+      } else if (evt.type === 'swipeUp' || evt.type === 'fist') {
+        // 手掌快速上挥：归位
         worldRef.current?.gatherAll();
         ambience.whoosh(false);
       }

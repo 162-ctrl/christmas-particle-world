@@ -17,7 +17,7 @@ export interface HandSample {
   landmarks: Pt[];
 }
 
-export type GestureEventType = 'pinch' | 'release' | 'spread' | 'fist';
+export type GestureEventType = 'pinch' | 'release' | 'spread' | 'fist' | 'swipeUp' | 'swipeDown';
 
 export type SpellMode = 'none' | 'open' | 'fist';
 
@@ -39,6 +39,13 @@ export interface GestureConfig {
   smoothAlpha: number;
   /** 指针手在屏幕的哪一侧（默认右手；摄像头镜像后右手在右侧） */
   pointerSide: 'left' | 'right';
+  /** 是否启用"左手张开/握拳"法术手势（真机上不稳，默认关闭） */
+  useSpell: boolean;
+  /** 挥掌判定：手掌竖直速度阈值（归一化屏幕/秒） */
+  swipeSpeed: number;
+  /** 挥掌判定：一次挥动至少要走的距离 */
+  swipeTravel: number;
+  swipeCooldownMs: number;
 }
 
 export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
@@ -56,6 +63,12 @@ export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
   modeDwellMs: 200,
   smoothAlpha: 0.45,
   pointerSide: 'right',
+  // 张开/握拳真机不稳（用户反馈"张开、握拳触发散开归位太难"），默认关掉，
+  // 换成"手掌快速下挥 = 散开，上挥 = 归位"
+  useSpell: false,
+  swipeSpeed: 1.15,
+  swipeTravel: 0.16,
+  swipeCooldownMs: 700,
 };
 
 export interface GestureState {
@@ -76,6 +89,10 @@ export interface GestureState {
   spellOpenness: number;
   /** 调试用：指针手张开程度 */
   pointerOpenness: number;
+  /** 手掌竖直速度（归一化屏幕/秒），负值向上 */
+  vy: number;
+  swipeCooldown: number;
+  swipeTravel: number;
 }
 
 const TIP = [8, 12, 16, 20];
@@ -171,7 +188,36 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     handCount: 0,
     spellOpenness: 0,
     pointerOpenness: 0,
+    vy: 0,
+    swipeCooldown: 0,
+    swipeTravel: 0,
   };
+}
+
+/** 手掌中心（腕 + 四个掌指关节的平均）：捏合时掌心几乎不动，光标就不会跳 */
+export function palmCenter(lm: Pt[]): Pt {
+  const idx = [0, 5, 9, 13, 17];
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const i of idx) {
+    x += lm[i].x;
+    y += lm[i].y;
+    z += lm[i].z;
+  }
+  return { x: x / idx.length, y: y / idx.length, z: z / idx.length };
+}
+
+/**
+ * One Euro 滤波：慢速时强平滑（去抖），快速时弱平滑（跟手）。
+ * 这是"光标飘"和"光标抖"这对矛盾的标准解法。
+ */
+function oneEuro(prev: number, next: number, dtSec: number, minCutoff = 1.6, beta = 0.05): number {
+  const dx = dtSec > 0 ? Math.abs(next - prev) / dtSec : 0;
+  const cutoff = minCutoff + beta * dx;
+  const tau = 1 / (2 * Math.PI * cutoff);
+  const alpha = tau / (tau + Math.max(1e-4, dtSec));
+  return prev + (next - prev) * Math.min(1, Math.max(0, alpha));
 }
 
 function smooth(prev: number, next: number, alpha: number): number {
@@ -222,15 +268,39 @@ export function stepGestures(
   if (pointer) {
     state.lostFor = 0;
     state.hasPointer = true;
-    const tip = pointer.landmarks[8];
-    // 光标平滑：抖动主要来自指尖 landmark 噪点
-    if (!Number.isFinite(state.pointerX) || state.lostFor > 0) {
-      state.pointerX = tip.x;
-      state.pointerY = tip.y;
+    // 光标跟"掌心"而不是食指指尖：捏合时食指会蜷起来，用指尖会让光标在
+    // 确认的瞬间跳走（这是用户反馈"捏合时选不中"的根因）。
+    const palm = palmCenter(pointer.landmarks);
+    const dtSec = dt / 1000;
+    if (!Number.isFinite(state.pointerX)) {
+      state.pointerX = palm.x;
+      state.pointerY = palm.y;
     } else {
-      state.pointerX = smooth(state.pointerX, tip.x, Math.min(1, cfg.smoothAlpha * 1.6));
-      state.pointerY = smooth(state.pointerY, tip.y, Math.min(1, cfg.smoothAlpha * 1.6));
+      state.pointerX = oneEuro(state.pointerX, palm.x, dtSec);
+      state.pointerY = oneEuro(state.pointerY, palm.y, dtSec);
     }
+
+    // 挥掌：手掌竖直速度 + 位移同时达标才算，避免随手一抖就触发
+    const prevY = state.pointerY;
+    const dY = palm.y - prevY;
+    if (dt > 0) state.vy = state.vy * 0.6 + (dY / dtSec) * 0.4;
+    state.swipeTravel += dY;
+    if (state.swipeCooldown > 0) state.swipeCooldown = Math.max(0, state.swipeCooldown - dt);
+    if (state.swipeCooldown <= 0) {
+      if (state.vy > cfg.swipeSpeed && state.swipeTravel > cfg.swipeTravel) {
+        events.push('swipeDown');
+        state.swipeCooldown = cfg.swipeCooldownMs;
+        state.swipeTravel = 0;
+        state.vy = 0;
+      } else if (state.vy < -cfg.swipeSpeed && state.swipeTravel < -cfg.swipeTravel) {
+        events.push('swipeUp');
+        state.swipeCooldown = cfg.swipeCooldownMs;
+        state.swipeTravel = 0;
+        state.vy = 0;
+      }
+    }
+    // 手停住时位移清零，避免缓慢移动累积成一次"挥掌"
+    if (Math.abs(state.vy) < cfg.swipeSpeed * 0.35) state.swipeTravel *= 0.82;
 
     const raw = pinchRatioOf(pointer.landmarks);
     state.pinchRatio = raw;
@@ -273,7 +343,7 @@ export function stepGestures(
     }
   }
 
-  if (spell) {
+  if (spell && cfg.useSpell) {
     const open = opennessOf(spell.landmarks);
     state.spellOpenness = smooth(state.spellOpenness, open, cfg.smoothAlpha);
 
