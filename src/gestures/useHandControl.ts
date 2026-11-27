@@ -137,14 +137,12 @@ export function useHandControl(opts: HandControlOptions = {}): {
     if (!video || !tracker) return;
     let last = performance.now();
 
-    const step = () => {
+    // 每来一帧摄像头画面就跑一次推理（不再固定 40ms 节流）：
+    // 节流会让光标凭空多出 40ms 延迟，这是"跟手差"的主因之一。
+    const runDetect = (now: number) => {
       if (!runningRef.current) return;
-      rafRef.current = requestAnimationFrame(step);
       if (video.readyState < 2 || video.videoWidth === 0) return;
-      // 控制在 ~24fps，避免识别抢占渲染时间
-      const now = performance.now();
-      if (now - last < 40) return;
-      const dt = now - last;
+      const dt = Math.max(1, now - last);
       last = now;
       try {
         const frame = tracker.detectVideo(video, now);
@@ -152,6 +150,24 @@ export function useHandControl(opts: HandControlOptions = {}): {
       } catch {
         /* 单帧失败不打断循环 */
       }
+    };
+
+    const v = video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: (now: number) => void) => number;
+    };
+    if (typeof v.requestVideoFrameCallback === 'function') {
+      const step = (now: number) => {
+        if (!runningRef.current) return;
+        runDetect(typeof now === 'number' && now > 0 ? now : performance.now());
+        v.requestVideoFrameCallback!(step);
+      };
+      v.requestVideoFrameCallback(step);
+      return;
+    }
+    const step = () => {
+      if (!runningRef.current) return;
+      rafRef.current = requestAnimationFrame(step);
+      runDetect(performance.now());
     };
     rafRef.current = requestAnimationFrame(step);
   }, [emit]);
@@ -268,7 +284,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
       gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
       runningRef.current = true;
       setStatus('running');
-      setMessage('识别中 · 右手食指移动、捏合确认；左手张开/握拳切换');
+      setMessage('识别中 · 右手选照片（停一下或捏合），左手左右转动场景');
       void loopVideo();
     } catch (err) {
       const e = err as Error & { name?: string };

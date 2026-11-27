@@ -21,10 +21,11 @@ function makeHand(opts: {
   pinch: number; // 拇指-食指距离 / 手掌尺度
   openness: number; // 0 握拳，1 全张开
   x?: number;
+  y?: number;
   label?: 'Left' | 'Right';
 }): HandSample {
   const cx = opts.x ?? 0.5;
-  const cy = 0.75;
+  const cy = opts.y ?? 0.75;
   const D = (1 + 0.75 * opts.openness) * S;
   const lm = Array.from({ length: 21 }, () => ({ x: cx, y: cy, z: 0 }));
   lm[0] = { x: cx, y: cy, z: 0 }; // 腕
@@ -78,7 +79,7 @@ function check(label: string, got: string, want: string) {
   check('阈值附近抖动不误触', events.join(',') || '(none)', '(none)');
 }
 
-/* 3. 握拳/张开连续来回：每个稳定状态只产生一次事件 */
+/* 3. 张开/握拳默认关闭（真机不稳，改用挥掌）：连续握拳张开不产生任何事件 */
 {
   const open = makeHand({ pinch: 1.1, openness: 0.95, x: 0.28, label: 'Left' });
   const fist = makeHand({ pinch: 0.9, openness: 0.02, x: 0.28, label: 'Left' });
@@ -89,7 +90,23 @@ function check(label: string, got: string, want: string) {
     ...Array.from({ length: 10 }, () => ({ hands: [pointer, open], dt: 40 })),
   ];
   const { events } = run('spell', frames);
-  check('张开→握拳→张开 = spread,fist,spread', events.join(','), 'spread,fist,spread');
+  check('张开/握拳默认不触发（改用挥掌）', events.join(',') || '(none)', '(none)');
+}
+
+/* 3b. 手掌快速下挥一次：只触发一次 swipeDown，冷却期内不再重复 */
+{
+  const frames = [
+    ...Array.from({ length: 6 }, (_, i) => ({
+      hand: makeHand({ pinch: 1.1, openness: 0.6, y: 0.45 + i * 0.075 }),
+      dt: 40,
+    })),
+    ...Array.from({ length: 20 }, () => ({
+      hand: makeHand({ pinch: 1.1, openness: 0.6, y: 0.9 }),
+      dt: 40,
+    })),
+  ];
+  const { events } = run('swipe', frames);
+  check('快速下挥只触发一次 swipeDown', events.join(','), 'swipeDown');
 }
 
 /* 4. 只有一只手时，张手不应触发扩散（避免"顺手张手"误触） */

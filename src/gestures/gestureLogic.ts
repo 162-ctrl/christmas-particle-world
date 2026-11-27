@@ -61,7 +61,7 @@ export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
   fistEnter: 0.16,
   fistExit: 0.3,
   modeDwellMs: 200,
-  smoothAlpha: 0.45,
+  smoothAlpha: 0.58,
   pointerSide: 'right',
   // 张开/握拳真机不稳（用户反馈"张开、握拳触发散开归位太难"），默认关掉，
   // 换成"手掌快速下挥 = 散开，上挥 = 归位"
@@ -91,6 +91,11 @@ export interface GestureState {
   pointerOpenness: number;
   /** 手掌竖直速度（归一化屏幕/秒），负值向上 */
   vy: number;
+  /** 平滑后的光标速度（归一化屏幕/秒），用于一帧左右的预测补偿 */
+  pvx: number;
+  pvy: number;
+  /** 光标连续出现的帧数：前几帧还没稳定，不做挥掌判定 */
+  pointerFrames: number;
   swipeCooldown: number;
   swipeTravel: number;
 }
@@ -189,6 +194,9 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     spellOpenness: 0,
     pointerOpenness: 0,
     vy: 0,
+    pvx: 0,
+    pvy: 0,
+    pointerFrames: 0,
     swipeCooldown: 0,
     swipeTravel: 0,
   };
@@ -212,7 +220,7 @@ export function palmCenter(lm: Pt[]): Pt {
  * One Euro 滤波：慢速时强平滑（去抖），快速时弱平滑（跟手）。
  * 这是"光标飘"和"光标抖"这对矛盾的标准解法。
  */
-function oneEuro(prev: number, next: number, dtSec: number, minCutoff = 1.6, beta = 0.05): number {
+function oneEuro(prev: number, next: number, dtSec: number, minCutoff = 3.2, beta = 0.55): number {
   const dx = dtSec > 0 ? Math.abs(next - prev) / dtSec : 0;
   const cutoff = minCutoff + beta * dx;
   const tau = 1 / (2 * Math.PI * cutoff);
@@ -272,21 +280,35 @@ export function stepGestures(
     // 确认的瞬间跳走（这是用户反馈"捏合时选不中"的根因）。
     const palm = palmCenter(pointer.landmarks);
     const dtSec = dt / 1000;
-    if (!Number.isFinite(state.pointerX)) {
+    const prevYSmoothed = state.pointerY;
+    if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
+      // 刚拿到手（或刚重新出现）：直接吸附到掌心，不把这一跳当成挥掌
       state.pointerX = palm.x;
       state.pointerY = palm.y;
+      state.pvx = 0;
+      state.pvy = 0;
+      state.vy = 0;
+      state.swipeTravel = 0;
+      state.pointerFrames = 1;
     } else {
-      state.pointerX = oneEuro(state.pointerX, palm.x, dtSec);
-      state.pointerY = oneEuro(state.pointerY, palm.y, dtSec);
+      state.pointerFrames++;
+      const nx = oneEuro(state.pointerX, palm.x, dtSec);
+      const ny = oneEuro(state.pointerY, palm.y, dtSec);
+      // 速度（EMA）→ 一点点预测补偿，抵消推理延迟造成的"拖后"
+      const k = Math.min(1, dt / 120);
+      state.pvx = state.pvx * (1 - k) + ((nx - state.pointerX) / Math.max(1e-3, dtSec)) * k;
+      state.pvy = state.pvy * (1 - k) + ((ny - state.pointerY) / Math.max(1e-3, dtSec)) * k;
+      state.pointerX = nx + state.pvx * dtSec * 0.55;
+      state.pointerY = ny + state.pvy * dtSec * 0.55;
     }
 
     // 挥掌：手掌竖直速度 + 位移同时达标才算，避免随手一抖就触发
-    const prevY = state.pointerY;
-    const dY = palm.y - prevY;
+    const prevY = prevYSmoothed;
+    const dY = state.pointerY - prevY;
     if (dt > 0) state.vy = state.vy * 0.6 + (dY / dtSec) * 0.4;
     state.swipeTravel += dY;
     if (state.swipeCooldown > 0) state.swipeCooldown = Math.max(0, state.swipeCooldown - dt);
-    if (state.swipeCooldown <= 0) {
+    if (state.pointerFrames > 3 && state.swipeCooldown <= 0) {
       if (state.vy > cfg.swipeSpeed && state.swipeTravel > cfg.swipeTravel) {
         events.push('swipeDown');
         state.swipeCooldown = cfg.swipeCooldownMs;
