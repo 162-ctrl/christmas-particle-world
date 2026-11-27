@@ -48,11 +48,18 @@ const cardFrag = /* glsl */ `
   uniform vec3 uHole;
   uniform float uHoleR;
   uniform float uHoleOn;
+  // 聚焦时把照片装进一张拍立得相框：0 = 没有框，1 = 完整白边
+  uniform float uFrame;
   varying vec2 vUv;
   varying vec3 vPos;
 
   void main() {
-    vec4 tex = texture2D(uMap, vUv);
+    // 白边：左右与上方窄、下方宽（拍立得留白）
+    float b = uFrame * 0.052;
+    vec2 puv = (vUv - vec2(b, b * 2.6)) / vec2(1.0 - b * 2.0, 1.0 - b * 3.6);
+    float inPhoto =
+      step(0.0, puv.x) * step(puv.x, 1.0) * step(0.0, puv.y) * step(puv.y, 1.0);
+    vec4 tex = texture2D(uMap, clamp(puv, 0.0, 1.0));
     // 边缘不是淡出，而是随机"碎成星尘"，和粒子世界的语言一致
     vec2 d = min(vUv, 1.0 - vUv);
     float edge = smoothstep(0.0, uSoft, min(d.x, d.y));
@@ -71,6 +78,10 @@ const cardFrag = /* glsl */ `
     alpha *= mix(1.0, hole, uHoleOn);
     float breathe = 0.96 + 0.04 * sin(uTime * 0.9 + uSeed * 6.2831);
     vec3 col = tex.rgb * breathe * uGlow;
+    // 相框：照片外的那圈画成暖白纸卡，并且保持不透明
+    float frameAmt = (1.0 - inPhoto) * step(0.01, uFrame);
+    col = mix(col, vec3(0.95, 0.93, 0.88), frameAmt);
+    alpha = mix(alpha, keep * uOpacity, frameAmt);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -125,6 +136,7 @@ export class PhotoCard {
         uHole: { value: new THREE.Vector3(999, 999, 999) },
         uHoleR: { value: 1.15 },
         uHoleOn: { value: 0 },
+        uFrame: { value: 0 },
       },
       vertexShader: cardVert,
       fragmentShader: cardFrag,
@@ -193,6 +205,11 @@ export class PhotoCard {
   /** 1 = 与粒子形状融合（暗部透明）；0 = 原样显示照片 */
   setFuse(v: number): void {
     this.material.uniforms.uFuse.value = v;
+  }
+
+  /** 聚焦时套上拍立得白框：0 = 无框，1 = 完整白边 */
+  setFrame(v: number): void {
+    this.material.uniforms.uFrame.value = Math.max(0, Math.min(1, v));
   }
 
   /** 指针在照片局部空间的"挖洞"位置；null = 没有指针，照片完整显示 */

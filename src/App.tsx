@@ -37,6 +37,8 @@ export default function App() {
 
   const [items, setItems] = useState<Item[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
+  /** 顶部的日期/时间（像参考视频那样的"正在过节"氛围） */
+  const [clock, setClock] = useState('');
   const [fps, setFps] = useState(0);
   const [particles, setParticles] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -514,6 +516,17 @@ export default function App() {
   });
 
   useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      setClock(`${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    };
+    tick();
+    const id = window.setInterval(tick, 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     if (demoHands) void hands.start();
     // 只在演示模式下自动启动一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -628,6 +641,10 @@ export default function App() {
           PARTICLE <em>WORLD</em>
         </h1>
         <div className="sub">圣诞粒子奇境 · V0.1</div>
+        <div className="greeting">
+          <span className="to">朋友，圣诞快乐！</span>
+          <span className="now">{clock}</span>
+        </div>
       </header>
 
       <div id="hud">

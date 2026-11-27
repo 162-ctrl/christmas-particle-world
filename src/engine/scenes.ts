@@ -69,24 +69,21 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
 
   switch (scene) {
     case 'tree': {
-      // 照片是树表面的一块"光斑"：贴着锥面、顺着坡度倾斜，边缘碎成星尘
+      // 像参考视频那样：照片是漂浮在树周围的小卡片（不是贴在树身上），
+      // 手/鼠标靠近会被推开，离开后自动归位。
       const GA = 2.39996; // 黄金角，多张时自然错开
-      const tRow = n === 1 ? 0.5 : (index + 0.5) / n;
-      const y = -2.7 + tRow * 3.4; // 只放在树的下半段（那里锥面够宽）
-      // 用高度换算该处树冠半径（树底 y=-3.6、树顶 y=3.6，半径 3.45 → 0.25）
-      const coneR = 3.45 * (1 - ((y + 3.6) / 7.2) * 0.93);
-      // 放在树身内部（而不是表面），前面的粒子会自然盖住它，看起来"嵌在图案里"
-      const radius = Math.max(0.7, coneR * 0.92);
-      const angle = index * GA + 0.35;
+      const shell = 6.6 + ((index * 2.7) % 2.2); // 半径 6.6~8.8
+      const angle = index * GA + 0.5;
+      const cy = 0.2 + ((index % 3) - 1) * 1.55;
+      const rr = shell * (0.86 + 0.14 * Math.cos(angle));
       return {
-        x: Math.sin(angle) * radius,
-        y,
-        z: Math.cos(angle) * radius,
-        scale: n === 1 ? 0.5 : n <= 3 ? 0.38 : 0.3,
+        x: Math.sin(angle) * rr,
+        y: cy,
+        z: Math.cos(angle) * rr,
+        scale: n === 1 ? 0.44 : n <= 3 ? 0.36 : 0.3,
         yaw: angle,
-        // 顺着锥面向内倾，照片就不会像一块板子插在树上
-        pitch: -Math.atan(3.45 / 7.2),
-        curveR: radius * 1.5,
+        pitch: 0,
+        curveR: 0,
       };
     }
     case 'planet': {
@@ -237,6 +234,115 @@ function treeDecor(): DecorSet {
     const rr = Math.pow(Math.random(), 0.6) * 0.62;
     push(out, Math.cos(a) * rr, 3.8 + Math.sin(a) * rr * 0.8, Math.sin(a) * rr,
       1.0, 0.86, 0.55, 1.6 + Math.random() * 2.2, Math.random());
+  }
+
+  // 远处的像素雪山：三层锯齿脊线，越远越暗（参考视频里的背景山）
+  const ridges = [
+    { z: -12.5, h: 3.1, base: -3.9, col: [0.1, 0.17, 0.33], n: 900 },
+    { z: -15.5, h: 4.0, base: -3.9, col: [0.07, 0.12, 0.25], n: 800 },
+    { z: -19.0, h: 4.9, base: -3.9, col: [0.05, 0.09, 0.19], n: 600 },
+  ];
+  for (const ridge of ridges) {
+    for (let i = 0; i < ridge.n; i++) {
+      const u = Math.random();
+      const x = (u - 0.5) * 56;
+      // 锯齿：几个不同频率的三角波叠加，像像素山脊
+      const jag =
+        0.55 +
+        0.45 * Math.abs(Math.sin(x * 0.34 + ridge.z)) +
+        0.22 * Math.abs(Math.sin(x * 0.91 + ridge.z * 2.1));
+      const top = ridge.base + ridge.h * Math.min(1.35, jag) * (0.55 + 0.45 * Math.sin(u * Math.PI));
+      const y = ridge.base + (top - ridge.base) * Math.pow(Math.random(), 0.55);
+      const d = (y - ridge.base) / Math.max(0.001, top - ridge.base);
+      push(
+        out,
+        x + rand(-0.22, 0.22),
+        y,
+        ridge.z + rand(-0.4, 0.4),
+        ridge.col[0] * (0.75 + 0.7 * d),
+        ridge.col[1] * (0.75 + 0.7 * d),
+        ridge.col[2] * (0.75 + 0.8 * d),
+        1.4 + Math.random() * 1.6,
+        Math.random(),
+      );
+    }
+  }
+
+  // 极光丝带：三段高低起伏的发光带，青绿→紫，additive 叠出光幕感
+  for (let i = 0; i < 1600; i++) {
+    const band = i % 3;
+    const u = Math.random();
+    const x = (u - 0.5) * 46;
+    const phase = band * 2.1;
+    const cx = Math.sin(u * 2.6 + phase) * 2.4 + Math.sin(u * 7.3 + phase * 1.7) * 0.7;
+    const y = 2.6 + band * 1.5 + cx + rand(-1.5, 1.5);
+    const k = Math.random();
+    // 上缘偏紫，下缘偏青
+    const t = Math.min(1, Math.max(0, (y - 1.5) / 6));
+    push(
+      out,
+      x,
+      y,
+      -8.5 - band * 1.6 + rand(-0.8, 0.8),
+      0.12 + 0.35 * (1 - t) + 0.12 * k,
+      0.72 * (1 - t * 0.55) + 0.2 * k,
+      0.66 * t + 0.45 * (1 - t) + 0.2 * k,
+      1.6 + Math.random() * 2.4,
+      Math.random(),
+    );
+  }
+
+  // 漂浮小物：礼物盒 / 彩球 / 铃铛，围在照片两侧轻轻悬着（手扫过会被推开）
+  const propColors = [
+    [0.92, 0.24, 0.28],
+    [1.0, 0.76, 0.36],
+    [0.36, 0.78, 0.62],
+    [0.94, 0.52, 0.78],
+    [0.42, 0.66, 1.0],
+  ];
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * TAU + rand(-0.12, 0.12);
+    const r = 6.2 + rand(-0.8, 1.4);
+    const cx = Math.cos(a) * r;
+    const cz = Math.sin(a) * r * 0.72;
+    const cy = rand(-2.6, 2.9);
+    const c = propColors[i % propColors.length];
+    const size = 0.34 + Math.random() * 0.16;
+    // 每个小物 28 个粒子，聚成一个小方块/圆球，足够看出"是个挂饰"
+    for (let j = 0; j < 28; j++) {
+      const shape = i % 3;
+      let dx = rand(-1, 1);
+      let dy = rand(-1, 1);
+      let dz = rand(-0.4, 0.4);
+      if (shape === 0) {
+        // 礼物盒：棱角分明的方盒 + 缎带高光
+        dx = Math.sign(dx) * size * (0.5 + 0.5 * Math.random());
+        dy = Math.sign(dy) * size * (0.5 + 0.5 * Math.random());
+      } else if (shape === 1) {
+        // 彩球：球面
+        const th = Math.random() * TAU;
+        const ph = Math.acos(rand(-1, 1));
+        dx = size * Math.sin(ph) * Math.cos(th);
+        dy = size * Math.sin(ph) * Math.sin(th);
+        dz = size * Math.cos(ph);
+      } else {
+        // 铃铛：下垂的小锥形
+        dx *= size * 0.7;
+        dy = -size * (0.4 + Math.random() * 0.9);
+      }
+      const glow = 0.7 + 0.5 * Math.random();
+      push(
+        out,
+        cx + dx,
+        cy + dy + Math.sin(i * 1.7) * 0.15,
+        cz + dz,
+        c[0] * glow,
+        c[1] * glow,
+        c[2] * glow,
+        1.5 + Math.random() * 1.4,
+        Math.random(),
+      );
+    }
   }
   return pack(out);
 }

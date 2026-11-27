@@ -81,6 +81,27 @@ h1 em {
   color: var(--gold);
 }
 
+/* 个性化问候 + 日期时间（参考视频的左上角氛围） */
+.greeting {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.greeting .to {
+  color: rgba(255, 238, 208, 0.95);
+  text-shadow: 0 0 18px rgba(255, 214, 140, 0.35);
+}
+
+.greeting .now {
+  color: var(--gold-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
 .sub {
   margin-top: 10px;
   font-size: clamp(11px, 1vw, 13px);

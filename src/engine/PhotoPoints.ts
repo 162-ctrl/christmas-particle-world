@@ -302,6 +302,11 @@ export class PhotoPoints {
     this.card.setFuse(f);
   }
 
+  /** 聚焦时套上拍立得白框 */
+  setFrame(v: number): void {
+    this.card.setFrame(v);
+  }
+
   setPixelRatio(pr: number): void {
     this.material.uniforms.uPixelRatio.value = pr;
   }

@@ -224,18 +224,22 @@ export class ParticleWorld {
     const focusIndex = this.focusedId ? this.slots.findIndex((s) => s.id === this.focusedId) : -1;
 
     if (focusIndex >= 0) {
+      // 原地放大：不再把照片搬到镜头前，而是在它自己的位置上放大成拍立得，
+      // 其他照片往后让一点、变暗但仍在——像把手伸进场景里拿起一张照片。
       this.slots.forEach((s, i) => {
         if (i === focusIndex) {
-          s.targetPos.set(0, 0, 2.4);
-          s.targetScale = 1.02;
+          s.targetPos.copy(s.pos);
+          s.targetPos.z += 1.1;
+          s.targetScale = Math.max(0.85, s.scale * 1.7);
           s.targetOpacity = 1;
           s.targetCurveR = 0; // 聚焦时摊平，正对镜头看清照片
+          s.targetYaw = 0;
+          s.targetPitch = 0;
         } else {
-          const away = i < focusIndex ? -1 : 1;
-          const dist = Math.abs(i - focusIndex);
-          s.targetPos.set(away * (10 + dist * 2.4), (i % 2 ? 1 : -1) * 2.2, -6 - dist * 1.6);
-          s.targetScale = 0.62;
-          s.targetOpacity = 0.16;
+          s.targetPos.copy(s.pos);
+          s.targetPos.multiplyScalar(1.12);
+          s.targetScale = s.scale * 0.92;
+          s.targetOpacity = 0.22;
         }
       });
       return;
@@ -618,15 +622,17 @@ export class ParticleWorld {
       s.photo.object.position.copy(s.pos);
       s.photo.object.scale.setScalar(s.scale);
       if (s.id === this.focusedId) {
-        // 聚焦时正对镜头，并恢复照片的原貌
+        // 聚焦时正对镜头，并恢复照片的原貌（外加一圈拍立得白边）
         s.photo.object.quaternion.copy(this.camera.quaternion);
         s.photo.setFuse(0);
+        s.photo.setFrame(1);
       } else {
         euler.set(s.photo.pitch, s.photo.yaw, 0);
         s.photo.object.quaternion.setFromEuler(euler);
         // 暗部始终大部分透明（否则照片会变成一块挡在形状前的暗卡）；
         // 融合滑杆只管"埋多深"，不再兼任透明度
         s.photo.setFuse(0.9);
+        s.photo.setFrame(0);
       }
     }
 
