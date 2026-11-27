@@ -270,6 +270,19 @@ export class ParticleWorld {
     this.swayNy = Math.max(-1, Math.min(1, ny));
   }
 
+  /** 左手左右移动 → 整体转动（等效于拖拽旋转，但由手驱动） */
+  rotateBy(rad: number): void {
+    if (!Number.isFinite(rad) || Math.abs(rad) < 1e-5) return;
+    this.controls.autoRotate = false;
+    const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    const spherical = new THREE.Spherical().setFromVector3(offset);
+    spherical.theta -= rad;
+    offset.setFromSpherical(spherical);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
   /** 指针（鼠标 / 手势光标）的屏幕归一化坐标：照片粒子会被它推开 */
   setPointerNdc(nx: number | null, ny = 0): void {
     if (nx === null || !Number.isFinite(nx) || !Number.isFinite(ny)) {

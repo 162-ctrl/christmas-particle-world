@@ -59,6 +59,8 @@ export default function App() {
   const handTargetRef = useRef<string | null>(null);
   /** 手势"悬停停留"选择：光标停在同一张照片上的累计时间 */
   const hoverRef = useRef<{ id: string | null; ms: number; out: number }>({ id: null, ms: 0, out: 0 });
+  // 左手上一帧的掌心 x：左右移动的差值用来转动场景
+  const rotateRef = useRef<number | null>(null);
   const focusedRef = useRef<string | null>(null);
   const sceneRef = useRef<SceneId>('tree');
   const embedRef = useRef(0.55);
@@ -449,8 +451,20 @@ export default function App() {
         const [a, b] = frame.hands;
         const d = Math.hypot(a.palm.x - b.palm.x, a.palm.y - b.palm.y);
         world.setHandZoom(Math.min(26, Math.max(7, 7 + (0.78 - d) * 34)));
+
+        // 左手（屏幕上偏左那只）左右移动 → 转动整个场景；
+        // 右手（偏右那只）照旧当光标 + 捏合/停留选中。
+        const sorted = [...frame.hands].sort((p, q) => p.palm.x - q.palm.x);
+        const rotor = sorted[0];
+        const prev = rotateRef.current;
+        if (prev !== null) {
+          const dx = rotor.palm.x - prev;
+          if (Math.abs(dx) > 0.002) world.rotateBy(-dx * 3.0);
+        }
+        rotateRef.current = rotor.palm.x;
       } else {
         world.setHandZoom(null);
+        rotateRef.current = null;
       }
       // 手在画面里移动 → 整层粒子/照片轻微摆动，形状保持不变
       if (info.pointer) world.setHandSway(info.pointer.x * 2 - 1, info.pointer.y * 2 - 1);
@@ -677,10 +691,10 @@ export default function App() {
               <div>
                 <h3>摄像头手势</h3>
                 <ul>
-                  <li>举右手食指 → 金色光标选照片</li>
-                  <li>拇指与食指捏合 → 确认聚焦</li>
-                  <li>另一只手张开 / 握拳 → 扩散 / 聚合</li>
+                  <li>右手移动 → 金色光标选照片，停一下（或捏合）就放大</li>
+                  <li>左手左右移动 → 场景左右转动</li>
                   <li>双手远离或靠近 → 镜头拉远 / 推近</li>
+                  <li>快速下挥 → 散开，上挥 → 归位</li>
                 </ul>
               </div>
             </div>
