@@ -254,14 +254,16 @@ function treeDecor(): DecorSet {
       const top = ridge.base + ridge.h * Math.min(1.35, jag) * (0.55 + 0.45 * Math.sin(u * Math.PI));
       const y = ridge.base + (top - ridge.base) * Math.pow(Math.random(), 0.55);
       const d = (y - ridge.base) / Math.max(0.001, top - ridge.base);
+      // 靠近脊线顶端的一小段加冷色轮廓光，远处的山才有"被极光打亮"的感觉
+      const rim = d > 0.82 ? (d - 0.82) / 0.18 : 0;
       push(
         out,
         x + rand(-0.22, 0.22),
         y,
         ridge.z + rand(-0.4, 0.4),
-        ridge.col[0] * (0.75 + 0.7 * d),
-        ridge.col[1] * (0.75 + 0.7 * d),
-        ridge.col[2] * (0.75 + 0.8 * d),
+        ridge.col[0] * (0.55 + 0.7 * d) + rim * 0.35,
+        ridge.col[1] * (0.55 + 0.7 * d) + rim * 0.6,
+        ridge.col[2] * (0.55 + 0.8 * d) + rim * 0.85,
         1.4 + Math.random() * 1.6,
         Math.random(),
       );
@@ -269,7 +271,7 @@ function treeDecor(): DecorSet {
   }
 
   // 极光丝带：三段高低起伏的发光带，青绿→紫，additive 叠出光幕感
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < 3600; i++) {
     const band = i % 3;
     const u = Math.random();
     const x = (u - 0.5) * 46;
@@ -284,66 +286,14 @@ function treeDecor(): DecorSet {
       x,
       y,
       -8.5 - band * 1.6 + rand(-0.8, 0.8),
-      0.12 + 0.35 * (1 - t) + 0.12 * k,
-      0.72 * (1 - t * 0.55) + 0.2 * k,
-      0.66 * t + 0.45 * (1 - t) + 0.2 * k,
-      1.6 + Math.random() * 2.4,
+      0.2 + 0.6 * (1 - t) + 0.2 * k,
+      1.15 * (1 - t * 0.5) + 0.35 * k,
+      1.0 * t + 0.75 * (1 - t) + 0.35 * k,
+      3.0 + Math.random() * 3.4,
       Math.random(),
     );
   }
 
-  // 漂浮小物：礼物盒 / 彩球 / 铃铛，围在照片两侧轻轻悬着（手扫过会被推开）
-  const propColors = [
-    [0.92, 0.24, 0.28],
-    [1.0, 0.76, 0.36],
-    [0.36, 0.78, 0.62],
-    [0.94, 0.52, 0.78],
-    [0.42, 0.66, 1.0],
-  ];
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * TAU + rand(-0.12, 0.12);
-    const r = 6.2 + rand(-0.8, 1.4);
-    const cx = Math.cos(a) * r;
-    const cz = Math.sin(a) * r * 0.72;
-    const cy = rand(-2.6, 2.9);
-    const c = propColors[i % propColors.length];
-    const size = 0.34 + Math.random() * 0.16;
-    // 每个小物 28 个粒子，聚成一个小方块/圆球，足够看出"是个挂饰"
-    for (let j = 0; j < 28; j++) {
-      const shape = i % 3;
-      let dx = rand(-1, 1);
-      let dy = rand(-1, 1);
-      let dz = rand(-0.4, 0.4);
-      if (shape === 0) {
-        // 礼物盒：棱角分明的方盒 + 缎带高光
-        dx = Math.sign(dx) * size * (0.5 + 0.5 * Math.random());
-        dy = Math.sign(dy) * size * (0.5 + 0.5 * Math.random());
-      } else if (shape === 1) {
-        // 彩球：球面
-        const th = Math.random() * TAU;
-        const ph = Math.acos(rand(-1, 1));
-        dx = size * Math.sin(ph) * Math.cos(th);
-        dy = size * Math.sin(ph) * Math.sin(th);
-        dz = size * Math.cos(ph);
-      } else {
-        // 铃铛：下垂的小锥形
-        dx *= size * 0.7;
-        dy = -size * (0.4 + Math.random() * 0.9);
-      }
-      const glow = 0.7 + 0.5 * Math.random();
-      push(
-        out,
-        cx + dx,
-        cy + dy + Math.sin(i * 1.7) * 0.15,
-        cz + dz,
-        c[0] * glow,
-        c[1] * glow,
-        c[2] * glow,
-        1.5 + Math.random() * 1.4,
-        Math.random(),
-      );
-    }
-  }
   return pack(out);
 }
 

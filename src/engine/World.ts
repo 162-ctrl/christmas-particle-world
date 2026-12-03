@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PhotoPoints, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoPoints';
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
+import { createProps, updateProps, type PropSprite } from './props';
 
 export interface SlotEntry {
   id: string;
@@ -52,6 +53,8 @@ export class ParticleWorld {
   private camTarget: number | null = null;
   private sceneId: SceneId = 'free';
   private decor: { points: THREE.Points; mat: THREE.ShaderMaterial } | null = null;
+  private props: PropSprite[] = [];
+  private propsFade = 1;
   /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
   private stage = new THREE.Group();
   private swayNx = 0;
@@ -146,6 +149,17 @@ export class ParticleWorld {
   }
 
   private buildDecor(id: SceneId): void {
+    // 装饰小物只在圣诞树场景出现（其它场景保持纯净）
+    for (const p of this.props) {
+      this.stage.remove(p.sprite);
+      p.sprite.material.dispose();
+    }
+    this.props = [];
+    if (id === 'tree') {
+      this.props = createProps(22);
+      for (const p of this.props) this.stage.add(p.sprite);
+    }
+
     if (this.decor) {
       this.stage.remove(this.decor.points);
       this.decor.points.geometry.dispose();
@@ -590,6 +604,11 @@ export class ParticleWorld {
       const u = this.decor.mat.uniforms.uFade;
       u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.2);
     }
+    if (this.props.length) {
+      const fadeTarget = this.focusedId ? 0.35 : 1;
+      this.propsFade += (fadeTarget - this.propsFade) * Math.min(1, dt * 3.2);
+      updateProps(this.props, now, this.propsFade);
+    }
 
     // 手势轻推：整层（装饰粒子 + 照片）一起偏转，形状不变
     const swayK = Math.min(1, dt * 2.2);
@@ -645,7 +664,8 @@ export class ParticleWorld {
         // 暗部始终大部分透明（否则照片会变成一块挡在形状前的暗卡）；
         // 融合滑杆只管"埋多深"，不再兼任透明度
         s.photo.setFuse(0.9);
-        s.photo.setFrame(0);
+        // 小卡片也带一圈细白边（视频里的照片就是拍立得样式），聚焦时白边更宽
+        s.photo.setFrame(0.42);
       }
     }
 
