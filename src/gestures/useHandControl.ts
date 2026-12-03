@@ -39,6 +39,10 @@ export interface GestureFrameInfo {
   /** 指针手（右手）张开度 */
   pointerOpenness: number;
   handCount: number;
+  /** 单帧推理耗时（ms），用来判断"卡"是模型慢还是渲染慢 */
+  detectMs: number;
+  /** 识别帧率（每秒跑多少次推理） */
+  detectFps: number;
 }
 
 export interface HandControlOptions {
@@ -75,6 +79,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
   const gestureState = useRef(createGestureState({ pointerSide, ...loadGestureOverrides() }));
   const debugEnabled = useRef(debug);
   const lastDebugAt = useRef(0);
+  const perfRef = useRef({ detectMs: 0, fps: 0, lastAt: 0, emaMs: 0 });
   const frameCb = useRef(onFrame);
   const gestureCb = useRef(onGesture);
 
@@ -107,6 +112,14 @@ export function useHandControl(opts: HandControlOptions = {}): {
     const st = gestureState.current;
     const events = stepGestures(st, samples, dt);
 
+    const perf = perfRef.current;
+    const nowPerf = performance.now();
+    if (perf.lastAt > 0) {
+      const inst = 1000 / Math.max(1, dt);
+      perf.fps = perf.fps * 0.85 + inst * 0.15;
+    }
+    perf.lastAt = nowPerf;
+
     const info: GestureFrameInfo = {
       pointer: st.hasPointer ? { x: st.pointerX, y: st.pointerY } : null,
       pinchRatio: st.pinchSmooth,
@@ -115,6 +128,8 @@ export function useHandControl(opts: HandControlOptions = {}): {
       openness: st.spellOpenness,
       pointerOpenness: st.pointerOpenness,
       handCount: st.handCount,
+      detectMs: Math.round(perf.emaMs),
+      detectFps: Math.round(perf.fps),
     };
 
     for (const type of events) {
@@ -145,7 +160,11 @@ export function useHandControl(opts: HandControlOptions = {}): {
       const dt = Math.max(1, now - last);
       last = now;
       try {
+        const t0 = performance.now();
         const frame = tracker.detectVideo(video, now);
+        const took = performance.now() - t0;
+        const perf = perfRef.current;
+        perf.emaMs = perf.emaMs > 0 ? perf.emaMs * 0.8 + took * 0.2 : took;
         emit(frame, dt);
       } catch {
         /* 单帧失败不打断循环 */
@@ -269,7 +288,12 @@ export function useHandControl(opts: HandControlOptions = {}): {
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        video: {
+          width: { ideal: 480 },
+          height: { ideal: 360 },
+          frameRate: { ideal: 30, max: 60 },
+          facingMode: 'user',
+        },
         audio: false,
       });
       streamRef.current = stream;

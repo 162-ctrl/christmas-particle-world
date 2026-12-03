@@ -887,6 +887,11 @@ export default function App() {
             <b>{hands.debugInfo.handCount}</b>
           </div>
           <div className="row">
+            <span>识别</span>
+            <b>{hands.debugInfo.detectFps}fps</b>
+            <i>{hands.debugInfo.detectMs}ms/帧</i>
+          </div>
+          <div className="row">
             <span>捏合比</span>
             <b>{hands.debugInfo.pinchRatio.toFixed(2)}</b>
             <i className={hands.debugInfo.pinched ? 'on' : ''}>
