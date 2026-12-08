@@ -8,6 +8,7 @@ import { PhotoPoints, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoPoints
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 import { createProps, updateProps, type PropSprite } from './props';
+import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
 
 export interface SlotEntry {
   id: string;
@@ -44,6 +45,7 @@ export class ParticleWorld {
   private slots: Slot[] = [];
   private raf = 0;
   private starsMat: THREE.ShaderMaterial;
+  private starsObj: THREE.Points | null = null;
   private snowMat: THREE.ShaderMaterial;
   private halo: THREE.Sprite;
   private focusedId: string | null = null;
@@ -55,6 +57,8 @@ export class ParticleWorld {
   private decor: { points: THREE.Points; mat: THREE.ShaderMaterial } | null = null;
   private props: PropSprite[] = [];
   private propsFade = 1;
+  private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
+  /** 开场聚拢进度 0→1 */
   /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
   private stage = new THREE.Group();
   private swayNx = 0;
@@ -120,6 +124,7 @@ export class ParticleWorld {
     this.scene.add(this.halo);
     const stars = this.makeStars();
     this.starsMat = stars.mat;
+    this.starsObj = stars.points;
     this.scene.add(stars.points);
     const snow = this.makeSnow();
     this.snowMat = snow.mat;
@@ -158,6 +163,20 @@ export class ParticleWorld {
     if (id === 'tree') {
       this.props = createProps(22);
       for (const p of this.props) this.stage.add(p.sprite);
+    }
+
+    // 远景：极光光帘 + 雪山剪影（只有圣诞树场景需要）
+    if (this.worldscape) {
+      this.stage.remove(this.worldscape.aurora.group);
+      this.stage.remove(this.worldscape.mountains.group);
+      this.worldscape = null;
+    }
+    if (id === 'tree') {
+      const aurora = createAurora();
+      const mountains = createMountains();
+      this.stage.add(mountains.group);
+      this.stage.add(aurora.group);
+      this.worldscape = { aurora, mountains };
     }
 
     if (this.decor) {
@@ -524,7 +543,10 @@ export class ParticleWorld {
     geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
     geo.setAttribute('aRand', new THREE.BufferAttribute(ran, 1));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: this.renderer.getPixelRatio() } },
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.renderer.getPixelRatio() },
+      },
       vertexShader: starVert,
       fragmentShader: starFrag,
       transparent: true,

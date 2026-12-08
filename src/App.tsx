@@ -181,6 +181,9 @@ export default function App() {
       if (cancelled) return;
       syncWorld();
       setBooted(true);
+      // 首帧已经画出来了，才开始播开场动画（否则动画会在初始化时放完）
+      canvas.dataset.ready = '1';
+      document.documentElement.classList.add('booted');
     })();
 
     return () => {

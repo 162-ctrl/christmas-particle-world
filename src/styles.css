@@ -34,6 +34,56 @@ body {
   touch-action: none;
 }
 
+/* ------------------------------ 开场 ------------------------------ */
+/* 首帧就绪后，画面从拉近的虚焦里浮出来（参考视频的开场感） */
+html.booted #scene {
+  animation: scene-in 2.8s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+}
+@keyframes scene-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.45);
+    filter: blur(14px) saturate(0.55) brightness(0.7);
+  }
+  40% {
+    opacity: 0.85;
+  }
+  70% {
+    filter: blur(4px) saturate(0.85) brightness(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0) saturate(1) brightness(1);
+  }
+}
+
+/* 界面元素晚一点、轻一点出现 */
+html.booted .brand,
+html.booted .dock,
+html.booted .scenes {
+  animation: ui-in 1s ease-out 0.55s both;
+}
+@keyframes ui-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.booted #scene,
+  html.booted .brand,
+  html.booted .dock,
+  html.booted .scenes {
+    animation: none;
+  }
+}
+
+
 .vignette {
   position: fixed;
   inset: 0;

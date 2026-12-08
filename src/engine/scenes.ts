@@ -236,64 +236,6 @@ function treeDecor(): DecorSet {
       1.0, 0.86, 0.55, 1.6 + Math.random() * 2.2, Math.random());
   }
 
-  // 远处的像素雪山：三层锯齿脊线，越远越暗（参考视频里的背景山）
-  const ridges = [
-    { z: -12.5, h: 3.1, base: -3.9, col: [0.1, 0.17, 0.33], n: 900 },
-    { z: -15.5, h: 4.0, base: -3.9, col: [0.07, 0.12, 0.25], n: 800 },
-    { z: -19.0, h: 4.9, base: -3.9, col: [0.05, 0.09, 0.19], n: 600 },
-  ];
-  for (const ridge of ridges) {
-    for (let i = 0; i < ridge.n; i++) {
-      const u = Math.random();
-      const x = (u - 0.5) * 56;
-      // 锯齿：几个不同频率的三角波叠加，像像素山脊
-      const jag =
-        0.55 +
-        0.45 * Math.abs(Math.sin(x * 0.34 + ridge.z)) +
-        0.22 * Math.abs(Math.sin(x * 0.91 + ridge.z * 2.1));
-      const top = ridge.base + ridge.h * Math.min(1.35, jag) * (0.55 + 0.45 * Math.sin(u * Math.PI));
-      const y = ridge.base + (top - ridge.base) * Math.pow(Math.random(), 0.55);
-      const d = (y - ridge.base) / Math.max(0.001, top - ridge.base);
-      // 靠近脊线顶端的一小段加冷色轮廓光，远处的山才有"被极光打亮"的感觉
-      const rim = d > 0.82 ? (d - 0.82) / 0.18 : 0;
-      push(
-        out,
-        x + rand(-0.22, 0.22),
-        y,
-        ridge.z + rand(-0.4, 0.4),
-        ridge.col[0] * (0.55 + 0.7 * d) + rim * 0.35,
-        ridge.col[1] * (0.55 + 0.7 * d) + rim * 0.6,
-        ridge.col[2] * (0.55 + 0.8 * d) + rim * 0.85,
-        1.4 + Math.random() * 1.6,
-        Math.random(),
-      );
-    }
-  }
-
-  // 极光丝带：三段高低起伏的发光带，青绿→紫，additive 叠出光幕感
-  for (let i = 0; i < 3600; i++) {
-    const band = i % 3;
-    const u = Math.random();
-    const x = (u - 0.5) * 46;
-    const phase = band * 2.1;
-    const cx = Math.sin(u * 2.6 + phase) * 2.4 + Math.sin(u * 7.3 + phase * 1.7) * 0.7;
-    const y = 2.6 + band * 1.5 + cx + rand(-1.5, 1.5);
-    const k = Math.random();
-    // 上缘偏紫，下缘偏青
-    const t = Math.min(1, Math.max(0, (y - 1.5) / 6));
-    push(
-      out,
-      x,
-      y,
-      -8.5 - band * 1.6 + rand(-0.8, 0.8),
-      0.2 + 0.6 * (1 - t) + 0.2 * k,
-      1.15 * (1 - t * 0.5) + 0.35 * k,
-      1.0 * t + 0.75 * (1 - t) + 0.35 * k,
-      3.0 + Math.random() * 3.4,
-      Math.random(),
-    );
-  }
-
   return pack(out);
 }
 
