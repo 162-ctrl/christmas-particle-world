@@ -35,26 +35,16 @@ body {
 }
 
 /* ------------------------------ 开场 ------------------------------ */
-/* 首帧就绪后，画面从拉近的虚焦里浮出来（参考视频的开场感） */
+/* 首帧就绪后轻轻淡入；真正的"开局"由 3D 里的光环聚拢完成 */
 html.booted #scene {
-  animation: scene-in 2.8s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+  animation: scene-in 1.1s ease-out both;
 }
 @keyframes scene-in {
-  0% {
+  from {
     opacity: 0;
-    transform: scale(1.45);
-    filter: blur(14px) saturate(0.55) brightness(0.7);
   }
-  40% {
-    opacity: 0.85;
-  }
-  70% {
-    filter: blur(4px) saturate(0.85) brightness(0.95);
-  }
-  100% {
+  to {
     opacity: 1;
-    transform: scale(1);
-    filter: blur(0) saturate(1) brightness(1);
   }
 }
 
@@ -62,7 +52,7 @@ html.booted #scene {
 html.booted .brand,
 html.booted .dock,
 html.booted .scenes {
-  animation: ui-in 1s ease-out 0.55s both;
+  animation: ui-in 1s ease-out 1.2s both;
 }
 @keyframes ui-in {
   from {

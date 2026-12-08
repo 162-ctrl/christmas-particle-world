@@ -1,0 +1,175 @@
+/**
+ * ribbon.ts — 开场的光环螺旋（参考视频的开局）
+ *
+ * 视频里的树不是"淡入"出来的，而是：
+ *   1. 夜空里先亮起一颗星；
+ *   2. 星星周围出现一圈发光粒子环；
+ *   3. 光环一圈圈拉开、绕成螺旋锥，最后收成圣诞树的轮廓；
+ *   4. 星星升到树顶，树的腰部始终留着几道缓慢旋转的光带。
+ *
+ * 这里用一条参数化螺旋（helix）实现：每个点带 aT（0=底、1=顶），
+ * 顶点着色器在"平躺光环"和"锥形螺旋"之间插值，uUnroll 从 0 走到 1 就是开场；
+ * 定下来之后 uSpin 让它慢慢转，就是视频里树身上那几道光带。
+ */
+
+import * as THREE from 'three';
+
+const ribbonVert = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uUnroll;
+  uniform float uSpin;
+  uniform float uAlpha;
+
+  attribute float aT;
+  attribute float aSeed;
+  attribute float aSize;
+
+  varying float vAlpha;
+  varying vec3 vColor;
+
+  const float TURNS = 5.0;
+  const float TAU = 6.2831853;
+  const float Y_BOT = -3.45;
+  const float Y_TOP = 3.25;
+  const float R_BOT = 3.35;
+  const float R_TOP = 0.12;
+
+  void main(){
+    float t = aT;
+    float ang = t * TURNS * TAU + uSpin;
+
+    // 锥形螺旋：半径随高度收窄，做出"树"的轮廓
+    float y = mix(Y_BOT, Y_TOP, t);
+    float r = mix(R_BOT, R_TOP, pow(t, 0.82));
+    vec3 helix = vec3(cos(ang) * r, y + (aSeed - 0.5) * 0.22 + sin(ang * 3.0 + aSeed * 6.0) * 0.06, sin(ang) * r);
+
+    // 开场：所有点先聚成一圈平躺的光环（在星星高度上）
+    vec3 ring = vec3(cos(ang) * 2.05, 0.55, sin(ang) * 2.05);
+
+    // 逐点错开一点点，展开时像一道道被"拉开"的光丝
+    float delay = t * 0.55;
+    float k = clamp((uUnroll - delay) / 0.45, 0.0, 1.0);
+    k = k * k * (3.0 - 2.0 * k);
+
+    vec3 p = mix(ring, helix, k);
+    // 展开过程中轻微向外鼓一下，像被离心力甩开
+    p.xz *= 1.0 + 0.12 * sin(k * 3.14159);
+
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+
+    float twinkle = 0.62 + 0.38 * sin(uTime * 2.4 + aSeed * 40.0);
+    vAlpha = uAlpha * twinkle * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.86, 1.0, t));
+    vColor = mix(vec3(0.62, 0.92, 1.0), vec3(1.0, 0.96, 0.86), pow(t, 1.4));
+
+    gl_PointSize = clamp(aSize * uPixelRatio * 50.0 / max(1.0, -mv.z), 1.0, 8.0 * uPixelRatio);
+  }
+`;
+
+const ribbonFrag = /* glsl */ `
+  varying float vAlpha;
+  varying vec3 vColor;
+  void main(){
+    vec2 pc = gl_PointCoord - 0.5;
+    float d = length(pc) * 2.0;
+    if (d > 1.0) discard;
+    float a = exp(-d * d * 6.0);
+    gl_FragColor = vec4(vColor, a * vAlpha);
+  }
+`;
+
+export interface Ribbon {
+  points: THREE.Points;
+  mat: THREE.ShaderMaterial;
+  dispose: () => void;
+}
+
+export function createRibbon(count = 6000): Ribbon {
+  const geo = new THREE.BufferGeometry();
+  const tArr = new Float32Array(count);
+  const seed = new Float32Array(count);
+  const size = new Float32Array(count);
+  const pos = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    // 让点沿螺旋均匀分布，但带一点成簇感（像视频里断续的光丝）
+    const u = (i + Math.random() * 0.8) / count;
+    tArr[i] = Math.min(1, Math.max(0, u));
+    seed[i] = Math.random();
+    size[i] = 0.8 + Math.random() * 1.4;
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aT', new THREE.BufferAttribute(tArr, 1));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      uUnroll: { value: 0 },
+      uSpin: { value: 0 },
+      uAlpha: { value: 0 },
+    },
+    vertexShader: ribbonVert,
+    fragmentShader: ribbonFrag,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+
+  return {
+    points,
+    mat,
+    dispose: () => {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+/* ------------------------------- 星星 -------------------------------- */
+
+/** 一颗四芒星贴图：核心高光 + 十字光晕 + 小圆点 */
+export function starTexture(): THREE.Texture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const mid = size / 2;
+
+  const glow = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(0.12, 'rgba(255,250,235,0.85)');
+  glow.addColorStop(0.34, 'rgba(255,235,190,0.22)');
+  glow.addColorStop(1, 'rgba(255,220,160,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  // 十字光晕
+  ctx.globalCompositeOperation = 'lighter';
+  for (const rot of [0, Math.PI / 2]) {
+    ctx.save();
+    ctx.translate(mid, mid);
+    ctx.rotate(rot);
+    const g = ctx.createLinearGradient(-mid, 0, mid, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.45, 'rgba(255,250,235,0.55)');
+    g.addColorStop(0.5, 'rgba(255,255,255,1)');
+    g.addColorStop(0.55, 'rgba(255,250,235,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-mid, -1.6, size, 3.2);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}

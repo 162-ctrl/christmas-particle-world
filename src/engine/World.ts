@@ -9,6 +9,7 @@ import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 import { createProps, updateProps, type PropSprite } from './props';
 import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
+import { createRibbon, starTexture, type Ribbon } from './ribbon';
 
 export interface SlotEntry {
   id: string;
@@ -58,6 +59,12 @@ export class ParticleWorld {
   private props: PropSprite[] = [];
   private propsFade = 1;
   private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
+  /** 开场用的光环螺旋 + 星星 */
+  private ribbon: Ribbon | null = null;
+  private star: THREE.Sprite | null = null;
+  /** 开场计时（秒，从第一帧算起） */
+  private introT = 0;
+  private introOn = !new URLSearchParams(window.location.search).get('intro')?.includes('0');
   /** 开场聚拢进度 0→1 */
   /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
   private stage = new THREE.Group();
@@ -163,6 +170,39 @@ export class ParticleWorld {
     if (id === 'tree') {
       this.props = createProps(22);
       for (const p of this.props) this.stage.add(p.sprite);
+    }
+
+    // 开场：光环螺旋 + 星星（只有圣诞树场景）
+    if (this.ribbon) {
+      this.stage.remove(this.ribbon.points);
+      this.ribbon.dispose();
+      this.ribbon = null;
+    }
+    if (this.star) {
+      this.stage.remove(this.star);
+      (this.star.material.map as THREE.Texture | null)?.dispose();
+      this.star.material.dispose();
+      this.star = null;
+    }
+    if (id === 'tree') {
+      const ribbon = createRibbon();
+      this.stage.add(ribbon.points);
+      this.ribbon = ribbon;
+
+      const tex = starTexture();
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const star = new THREE.Sprite(mat);
+      star.position.set(0, 0.55, 0);
+      star.scale.setScalar(1.5);
+      this.stage.add(star);
+      this.star = star;
+      this.introT = 0;
     }
 
     // 远景：极光光帘 + 雪山剪影（只有圣诞树场景需要）
@@ -619,6 +659,49 @@ export class ParticleWorld {
 
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
+    if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
+
+    /* ---------------- 开场：星 → 光环 → 螺旋成树 → 星升顶 ---------------- */
+    if (this.ribbon) {
+      this.introT += dt;
+      const t = this.introT;
+      const m = this.ribbon.mat.uniforms;
+      m.uTime.value = now;
+
+      // 开场结束后光带降到 0.62：留作圣诞树的"灯串"，但不压过照片
+      const settled = t > 6.0 ? 0.62 : 0.95;
+      if (!this.introOn) {
+        m.uUnroll.value = 1;
+        m.uAlpha.value = settled * (t > 6.0 ? 0.7 : 0.95);
+      } else {
+        // 0.6s 起展开，3.6s 完全成形
+        const un = Math.min(1, Math.max(0, (t - 0.6) / 3.0));
+        m.uUnroll.value = un * un * (3 - 2 * un);
+        m.uAlpha.value = Math.min(1, Math.max(0, (t - 0.5) / 0.9)) * settled;
+      }
+      // 成形后光带继续缓慢自转（视频里树腰的光带一直在转）
+      m.uSpin.value = t * 0.12;
+
+      if (this.star) {
+        const appear = Math.min(1, t / 0.7);
+        const rise = Math.min(1, Math.max(0, (t - 0.9) / 1.9));
+        const ease = rise * rise * (3 - 2 * rise);
+        this.star.position.y = 0.55 + (4.7 - 0.55) * ease;
+        const pulse = 1 + 0.08 * Math.sin(t * 3.4);
+        this.star.scale.setScalar((1.7 + 0.7 * (1 - ease)) * appear * pulse);
+        this.star.material.opacity = appear;
+      }
+
+      // 装饰粒子随光环展开一起"凝聚"出来
+      if (this.decor && this.introT < 6) {
+        const u = this.decor.mat.uniforms.uFade;
+        const want = this.introOn
+          ? Math.min(1, Math.max(0, (m.uUnroll.value - 0.35) / 0.6))
+          : 1;
+        u.value += (want - u.value) * Math.min(1, dt * 3.0);
+      }
+    }
+
     if (this.decor) {
       this.decor.mat.uniforms.uTime.value = now;
       // 聚焦单张时装饰粒子淡到 0.15，照片本身成为主角
