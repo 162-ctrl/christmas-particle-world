@@ -411,6 +411,20 @@ svg {
   font-weight: 500;
 }
 
+/* 触屏设备上换成单指/双指的提示（没有滚轮和键盘） */
+.hint-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hint-desktop {
+    display: none;
+  }
+  .hint-touch {
+    display: block;
+  }
+}
+
 .empty-hint {
   position: fixed;
   inset: 0;

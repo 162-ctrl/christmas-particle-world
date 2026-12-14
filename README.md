@@ -26,6 +26,23 @@ npm run preview  # 预览生产构建 http://127.0.0.1:5176
 > Windows 上如果 `npm run build` 报 `[vite:esbuild-transpile] remove ...: Access is denied`，
 > 先把临时目录指到项目内：`$env:TEMP="$PWD\.tmp"; $env:TMP=$env:TEMP`。
 
+### 手机上打开
+
+dev / preview 都绑在 `0.0.0.0`，同一 Wi-Fi 下的手机可以直接打开：
+
+```
+http://<电脑局域网 IP>:5175     # 开发版（热更新）
+http://<电脑局域网 IP>:8092     # 生产版（先 npm run build，再用静态服务器指向 dist/）
+```
+
+- 手机与电脑必须在**同一局域网**；打不开通常是 Windows 防火墙拦了 Node，
+  在「允许应用通过防火墙」里勾上 Node.js 的**专用网络**再试。
+- 触屏操作：单指旋转、双指缩放、轻点照片原地放大（右下角提示会自动切成触屏版）。
+- **手机端的摄像头手势用不了**：浏览器规定 `getUserMedia` 只在 HTTPS 或 localhost 可用，
+  局域网 `http://IP` 不满足。想用手机手势，需要给站点配 HTTPS（例如部署到 Vercel/Netlify，
+  或本地用自签证书 + `vite --https`）。
+- 手机是降档画质：bloom 0.38、像素比上限 1.5、光带 3000 点、挂饰 12 个（桌面是 0.55 / 2 / 6000 / 22）。
+
 ### 部署
 
 `dist/` 是纯静态产物，可以丢到任何静态托管（Nginx / 对象存储 / GitHub Pages）。

@@ -4,7 +4,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '127.0.0.1',
+    // 绑 0.0.0.0：同一 Wi-Fi 下的手机就能用"电脑局域网 IP:5175"打开
+    host: '0.0.0.0',
     port: 5175,
     strictPort: true,
     watch: {
@@ -21,5 +22,10 @@ export default defineConfig({
         '**/prototype/**',
       ],
     },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 5176,
+    strictPort: true,
   },
 });

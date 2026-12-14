@@ -119,7 +119,7 @@ export class ParticleWorld {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.55,
+      ParticleWorld.isMobile() ? 0.38 : 0.55,
       0.55,
       0.78,
     );
@@ -168,7 +168,7 @@ export class ParticleWorld {
     }
     this.props = [];
     if (id === 'tree') {
-      this.props = createProps(22);
+      this.props = createProps(ParticleWorld.isMobile() ? 12 : 22);
       for (const p of this.props) this.stage.add(p.sprite);
     }
 
@@ -185,7 +185,7 @@ export class ParticleWorld {
       this.star = null;
     }
     if (id === 'tree') {
-      const ribbon = createRibbon();
+      const ribbon = createRibbon(ParticleWorld.isMobile() ? 3000 : 6000);
       this.stage.add(ribbon.points);
       this.ribbon = ribbon;
 
@@ -630,8 +630,9 @@ export class ParticleWorld {
   /* ------------------------------ 生命周期 -------------------------- */
   private targetPixelRatio(): number {
     const dpr = window.devicePixelRatio || 1;
-    if (this.quality >= 2) return Math.min(dpr, 2);
-    if (this.quality === 1) return Math.min(dpr, 1.35);
+    const cap = ParticleWorld.isMobile() ? 1.5 : 2;
+    if (this.quality >= 2) return Math.min(dpr, cap);
+    if (this.quality === 1) return Math.min(dpr, Math.min(cap, 1.35));
     return 1;
   }
 
@@ -820,7 +821,14 @@ export class ParticleWorld {
   private frames = 0;
   private lastFpsAt = 0;
   private slowRounds = 0;
-  private quality = 2;
+  private quality = ParticleWorld.isMobile() ? 1 : 2;
+
+  /** 手机/窄屏：降粒子密度、降 bloom、限制像素比 */
+  static isMobile(): boolean {
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    return coarse || window.innerWidth < 820;
+  }
   private idleTimer = 0;
   /** 静置自动环绕默认关闭（照片是清晰图像，漂移会让近处照片跑出画面）；?drift=1 打开 */
   private drift = new URLSearchParams(window.location.search).get('drift') === '1';

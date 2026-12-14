@@ -728,11 +728,14 @@ export default function App() {
       )}
 
       <div id="hint">
-        <div>
+        <div className="hint-desktop">
           <b>拖拽</b> 旋转 · <b>滚轮</b> 缩放 · <b>空格</b> 散开 / 归位 · <b>R</b> 复位
         </div>
-        <div>
+        <div className="hint-desktop">
           <b>点击缩略图</b> 聚焦 · <b>Esc</b> 退出聚焦
+        </div>
+        <div className="hint-touch">
+          <b>单指</b> 旋转 · <b>双指</b> 缩放 · <b>轻点照片</b> 聚焦
         </div>
       </div>
 
