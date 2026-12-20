@@ -76,8 +76,12 @@ export class ParticleWorld {
   /** 指针（鼠标 / 手势）的屏幕归一化坐标；null 表示没有指针 */
   private pointerNdc: THREE.Vector2 | null = null;
   private readonly pointerLocal = new THREE.Vector3();
+  private readonly pointerWorld = new THREE.Vector3();
   private readonly pointerRay = new THREE.Ray();
   private readonly pointerPlane = new THREE.Plane();
+  private readonly camDir = new THREE.Vector3();
+  private readonly slotWorld = new THREE.Vector3();
+  private readonly origin = new THREE.Vector3(0, 0, 0);
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
     this.fpsCb = opts.onFps;
@@ -237,6 +241,9 @@ export class ParticleWorld {
         uPixelRatio: { value: this.renderer.getPixelRatio() },
         // 聚焦单张照片时淡出装饰粒子，让照片本身成为主体
         uFade: { value: 1 },
+        uPointer: { value: new THREE.Vector3(999, 999, 999) },
+        uPointerOn: { value: 0 },
+        uPush: { value: 0.95 },
       },
       vertexShader: decorVert,
       fragmentShader: decorFrag,
@@ -717,38 +724,44 @@ export class ParticleWorld {
     }
 
     // 手势轻推：整层（装饰粒子 + 照片）一起偏转，形状不变
-    const swayK = Math.min(1, dt * 2.2);
-    this.stage.rotation.y += (this.swayNx * 0.16 - this.stage.rotation.y) * swayK;
-    this.stage.rotation.x += (-this.swayNy * 0.1 - this.stage.rotation.x) * swayK;
+    const swayK = Math.min(1, dt * 3.2);
+    this.stage.rotation.y += (this.swayNx * 0.26 - this.stage.rotation.y) * swayK;
+    this.stage.rotation.x += (-this.swayNy * 0.16 - this.stage.rotation.x) * swayK;
 
     const k = Math.min(1, dt * 3.4);
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-    // 指针 → stage 本地空间的一个点：照片粒子被它推开，离开后自动弹回
-    let pointerReady = false;
+    // 指针射线：从相机穿过指针 NDC
+    let rayReady = false;
     if (this.pointerNdc) {
+      this.camera.getWorldDirection(this.camDir).normalize();
       this.pointerRay.origin.copy(this.camera.position);
-      this.camera.getWorldDirection(this.pointerLocal).normalize();
-      this.pointerPlane.setFromNormalAndCoplanarPoint(
-        this.pointerLocal,
-        this.pointerRay.origin,
-      );
       this.pointerRay.direction
         .set(this.pointerNdc.x, this.pointerNdc.y, 0.5)
         .unproject(this.camera)
         .sub(this.camera.position)
         .normalize();
-      const hit = this.pointerRay.intersectPlane(this.pointerPlane, this.worldPos);
+      rayReady = true;
+    }
+
+    // 装饰粒子：在穿过原点、垂直于视线的平面上求交，转成 stage 本地坐标
+    let pointerReady = false;
+    if (rayReady) {
+      this.pointerPlane.setFromNormalAndCoplanarPoint(this.camDir, this.origin);
+      const hit = this.pointerRay.intersectPlane(this.pointerPlane, this.pointerWorld);
       if (hit) {
         this.pointerLocal.copy(hit);
         this.stage.worldToLocal(this.pointerLocal);
         pointerReady = true;
       }
     }
+    if (this.decor) {
+      (this.decor.mat.uniforms.uPointer.value as THREE.Vector3).copy(this.pointerLocal);
+      this.decor.mat.uniforms.uPointerOn.value = pointerReady ? 1 : 0;
+    }
 
     for (const s of this.slots) {
       s.photo.update(now);
-      s.photo.setPointer(pointerReady ? this.pointerLocal : null);
       s.pos.lerp(s.targetPos, k);
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
@@ -772,6 +785,16 @@ export class ParticleWorld {
         s.photo.setFuse(0.9);
         // 小卡片也带一圈细白边（视频里的照片就是拍立得样式），聚焦时白边更宽
         s.photo.setFrame(0.42);
+      }
+      // 每张照片各自在"过自己中心的屏幕平行面"上求交，转成世界坐标交给粒子/贴图挖洞。
+      // 以前用一张过相机的平面，求交永远是相机本身，指针排斥/挖洞毫无效果。
+      if (rayReady) {
+        s.photo.object.getWorldPosition(this.slotWorld);
+        this.pointerPlane.setFromNormalAndCoplanarPoint(this.camDir, this.slotWorld);
+        const shot = this.pointerRay.intersectPlane(this.pointerPlane, this.pointerWorld);
+        s.photo.setPointer(shot);
+      } else {
+        s.photo.setPointer(null);
       }
     }
 

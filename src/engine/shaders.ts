@@ -33,6 +33,9 @@ export const starFrag = /* glsl */ `
 export const decorVert = /* glsl */ `
   uniform float uTime;
   uniform float uPixelRatio;
+  uniform vec3 uPointer;
+  uniform float uPointerOn;
+  uniform float uPush;
   attribute vec3 aColor;
   attribute float aSize;
   attribute float aRand;
@@ -41,7 +44,16 @@ export const decorVert = /* glsl */ `
   void main(){
     vColor = aColor;
     vA = 0.74 + 0.26 * sin(uTime * 1.6 + aRand * 36.0);
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec3 p = position;
+    // 指针/手靠近：装饰粒子被推开，离开后弹回原位（形状不变）
+    if (uPointerOn > 0.5) {
+      vec3 toP = p - uPointer;
+      float dist = length(toP);
+      float near = smoothstep(1.65, 0.0, dist);
+      p += normalize(toP + vec3(0.0001, 0.001, 0.0002)) * near * uPush;
+      p.y += near * uPush * 0.25;
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(aSize * uPixelRatio * 46.0 / max(1.0, -mv.z), 1.0, 9.0 * uPixelRatio);
   }

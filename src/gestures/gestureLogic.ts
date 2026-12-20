@@ -98,6 +98,9 @@ export interface GestureState {
   pointerFrames: number;
   /** 光标当前速度（归一化屏幕/秒），用来判断"手是不是停住了" */
   pointerSpeed: number;
+  /** 捏合期间保持的 光标-指尖 偏移，松开后归零（手仍可移动，不会跳） */
+  pinchOffsetX: number;
+  pinchOffsetY: number;
   /** 上一帧原始指尖 y，用于挥掌检测（不受平滑拖慢影响） */
   rawY: number;
   swipeCooldown: number;
@@ -133,7 +136,7 @@ export function opennessOf(lm: Pt[]): number {
   return clamp01((ratio - 1.0) / 0.75);
 }
 
-const OVERRIDE_KEY = 'cpw.gesture.overrides.v1';
+const OVERRIDE_KEY = 'cpw.gesture.overrides.v2';
 
 /** 读取本机校准过的阈值（真机上「捏合难触发」时用 ?debug=1 面板校准后存下来） */
 export function loadGestureOverrides(): Partial<GestureConfig> {
@@ -202,6 +205,8 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     pvy: 0,
     pointerFrames: 0,
     pointerSpeed: 0,
+    pinchOffsetX: 0,
+    pinchOffsetY: 0,
     rawY: 0,
     swipeCooldown: 0,
     swipeTravel: 0,
@@ -314,51 +319,61 @@ export function stepGestures(
     }
     const justReleased = wasPinched && !state.pinched;
 
-    // 光标跟"食指指尖"（符合直觉），但**捏合期间冻结在捏合开始的位置**：
-    // 捏合时食指会蜷回来，如果继续跟指尖，光标会在确认的瞬间跳走；
-    // 松开后再吸附到指尖。
+    // 光标跟"食指指尖"（符合直觉）。捏合开始时记下"光标 - 指尖"的偏移，
+    // 捏合期间仍照常跟手移动（只是加上这个偏移，手指蜷起时不会被拖走）；
+    // 松开后偏移平滑归零，回到指尖。这样既不会跳、也不会"卡死不动"。
     const tip = pointer.landmarks[8];
     const dtSec = dt / 1000;
     const prevRawY = state.pointerFrames === 0 || justReleased ? tip.y : state.rawY;
     state.rawY = tip.y;
-    if (state.pinched) {
-      // 冻结：不跟手，也不产生挥掌
-      if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
-        const palm = palmCenter(pointer.landmarks);
-        state.pointerX = palm.x;
-        state.pointerY = palm.y;
-        state.pointerFrames = 1;
+
+    if (state.pinched && !wasPinched) {
+      if (Number.isFinite(state.pointerX) && state.pointerFrames > 0) {
+        state.pinchOffsetX = state.pointerX - tip.x;
+        state.pinchOffsetY = state.pointerY - tip.y;
+      } else {
+        state.pinchOffsetX = 0;
+        state.pinchOffsetY = 0;
       }
+    }
+    if (!state.pinched) {
+      const decay = Math.exp(-dtSec / 0.12);
+      state.pinchOffsetX *= decay;
+      state.pinchOffsetY *= decay;
+      if (Math.abs(state.pinchOffsetX) < 0.0008) state.pinchOffsetX = 0;
+      if (Math.abs(state.pinchOffsetY) < 0.0008) state.pinchOffsetY = 0;
+    }
+    const targetX = tip.x + state.pinchOffsetX;
+    const targetY = tip.y + state.pinchOffsetY;
+
+    if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
+      state.pointerX = targetX;
+      state.pointerY = targetY;
       state.pvx = 0;
       state.pvy = 0;
       state.vy = 0;
       state.swipeTravel = 0;
+      state.pointerFrames = 1;
       state.pointerSpeed = 0;
     } else {
-      if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0 || justReleased) {
-        // 刚拿到手 / 刚松开：直接吸附到指尖，不把这一跳当成挥掌
-        state.pointerX = tip.x;
-        state.pointerY = tip.y;
-        state.pvx = 0;
-        state.pvy = 0;
-        state.vy = 0;
-        state.swipeTravel = 0;
-        state.pointerFrames = 1;
-        state.pointerSpeed = 0;
-      } else {
-        state.pointerFrames++;
-        const nx = oneEuro(state.pointerX, tip.x, dtSec, 3.0, 0.4);
-        const ny = oneEuro(state.pointerY, tip.y, dtSec, 3.0, 0.4);
-        // 速度（EMA）→ 少量预测补偿（0.25 系数，避免过冲/来回抖）
-        const k = Math.min(1, dt / 120);
-        state.pvx = state.pvx * (1 - k) + ((nx - state.pointerX) / Math.max(1e-3, dtSec)) * k;
-        state.pvy = state.pvy * (1 - k) + ((ny - state.pointerY) / Math.max(1e-3, dtSec)) * k;
-        state.pointerX = nx + state.pvx * dtSec * 0.25;
-        state.pointerY = ny + state.pvy * dtSec * 0.25;
-        state.pointerSpeed = Math.hypot(state.pvx, state.pvy);
-      }
+      state.pointerFrames++;
+      const nx = oneEuro(state.pointerX, targetX, dtSec, 3.6, 0.6);
+      const ny = oneEuro(state.pointerY, targetY, dtSec, 3.6, 0.6);
+      // 速度（EMA）→ 少量预测补偿（避免过冲/来回抖）
+      const k = Math.min(1, dt / 120);
+      state.pvx = state.pvx * (1 - k) + ((nx - state.pointerX) / Math.max(1e-3, dtSec)) * k;
+      state.pvy = state.pvy * (1 - k) + ((ny - state.pointerY) / Math.max(1e-3, dtSec)) * k;
+      state.pointerX = nx + state.pvx * dtSec * 0.28;
+      state.pointerY = ny + state.pvy * dtSec * 0.28;
+      state.pointerSpeed = Math.hypot(state.pvx, state.pvy);
+    }
 
-      // 挥掌：水平速度 + 位移同时达标才算，避免随手一抖就触发
+    if (state.pinched) {
+      // 捏合期间不判挥掌
+      state.vy = 0;
+      state.swipeTravel = 0;
+    } else {
+      // 挥掌：速度 + 位移同时达标才算，避免随手一抖就触发
       const dY = tip.y - prevRawY;
       if (dt > 0) state.vy = state.vy * 0.6 + (dY / dtSec) * 0.4;
       state.swipeTravel += dY;

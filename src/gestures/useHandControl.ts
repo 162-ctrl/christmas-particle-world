@@ -298,6 +298,24 @@ export function useHandControl(opts: HandControlOptions = {}): {
         }
       };
 
+      // 只解码"最新一帧"：手机推理速度低于推流帧率时，丢弃积压的旧帧，
+      // 否则会越积越慢，手晃半天画面才动一下。
+      let latestJpeg: Uint8Array | null = null;
+      let pumping = false;
+      const pump = async () => {
+        if (pumping) return;
+        pumping = true;
+        try {
+          while (runningRef.current && latestJpeg) {
+            const jpeg = latestJpeg;
+            latestJpeg = null;
+            await handleJpeg(jpeg);
+          }
+        } finally {
+          pumping = false;
+        }
+      };
+
       try {
         while (runningRef.current) {
           const { value, done } = await reader.read();
@@ -320,7 +338,8 @@ export function useHandControl(opts: HandControlOptions = {}): {
             if (eoi < 0) break;
             const jpeg = buf.slice(0, eoi + 2);
             buf = buf.slice(eoi + 2);
-            await handleJpeg(jpeg);
+            latestJpeg = jpeg;
+            void pump();
             const next = findMarker(buf, 0xff, 0xd8, 0);
             if (next < 0) {
               if (buf.length > 1) buf = buf.slice(buf.length - 1);
