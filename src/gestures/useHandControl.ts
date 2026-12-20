@@ -43,6 +43,8 @@ export interface GestureFrameInfo {
   openness: number;
   /** 指针手（右手）张开度 */
   pointerOpenness: number;
+  /** 光标速度（归一化屏幕/秒）；悬停计时在快速划过时不累积 */
+  pointerSpeed: number;
   handCount: number;
   /** 单帧推理耗时（ms），用来判断"卡"是模型慢还是渲染慢 */
   detectMs: number;
@@ -152,6 +154,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
       spellMode: st.spellMode,
       openness: st.spellOpenness,
       pointerOpenness: st.pointerOpenness,
+      pointerSpeed: st.pointerSpeed,
       handCount: st.handCount,
       detectMs: Math.round(perf.emaMs),
       detectFps: Math.round(perf.fps),

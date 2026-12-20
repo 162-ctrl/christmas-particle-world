@@ -405,9 +405,11 @@ export default function App() {
     if (id) ambience.chime();
   }, []);
 
-  const onHandFrame = useCallback((frame: HandFrame, _dt: number, info: GestureFrameInfo) => {
+  const onHandFrame = useCallback((frame: HandFrame, dt: number, info: GestureFrameInfo) => {
     const cursor = cursorRef.current;
     const world = worldRef.current;
+    // 悬停计时按真实帧间隔走（以前写死 28ms/帧，帧率低时"停一下"要 1 秒多、帧率高时又太容易误触）
+    const dtHover = Math.min(120, Math.max(8, dt));
 
     if (cursor) {
       if (info.pointer) {
@@ -438,15 +440,19 @@ export default function App() {
     // 不再依赖捏合（用户反馈：捏合时手型变化很难稳定命中）。
     if (info.pointer) {
       const h = hoverRef.current;
+      // 手在快速划过照片时不累积悬停时间，避免"只是扫过"就自动聚焦
+      const steady = info.pointerSpeed < 0.9;
       if (id) {
-        if (h.id === id) h.ms += 28;
-        else {
+        if (h.id === id) {
+          if (steady) h.ms += dtHover;
+          else h.ms = Math.max(0, h.ms - dtHover * 0.8);
+        } else {
           h.id = id;
           h.ms = 0;
         }
         h.out = 0;
-        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, h.ms / 550)));
-        if (h.ms >= 550 && focusedRef.current !== id) {
+        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, Math.max(0, h.ms / 600))));
+        if (h.ms >= 600 && focusedRef.current !== id) {
           focusPhoto(id);
           h.ms = -1e9;
         }
@@ -455,7 +461,7 @@ export default function App() {
         h.ms = 0;
         if (cursor) cursor.style.setProperty('--hold', '0');
         if (focusedRef.current) {
-          h.out += 28;
+          h.out += dtHover;
           if (h.out > 900) clearFocus();
         }
       }
@@ -522,7 +528,8 @@ export default function App() {
     (evt: GestureEvent) => {
       if (evt.type === 'pinch') {
         const id = handTargetRef.current;
-        if (id && focusedRef.current !== id) focusPhoto(id);
+        if (id && focusedRef.current === id) clearFocus();
+        else if (id) focusPhoto(id);
       } else if (evt.type === 'swipeDown' || evt.type === 'spread') {
         // 手掌快速下挥：散开（张开手不稳，改用挥掌）
         worldRef.current?.scatterAll();
@@ -533,7 +540,7 @@ export default function App() {
         ambience.whoosh(false);
       }
     },
-    [focusPhoto],
+    [focusPhoto, clearFocus],
   );
 
   const hands = useHandControl({
@@ -700,22 +707,22 @@ export default function App() {
                 <ul>
                   <li>点照片 → 聚焦；再点一次退出</li>
                   <li>拖拽旋转、滚轮或双指缩放</li>
-                  <li>空格 聚合 / 扩散，R 复位，Esc 退出聚焦</li>
+                  <li>空格 散开 / 归位，R 复位，Esc 退出聚焦</li>
                   <li>底部切换五个场景，缩略图可单张删除</li>
                 </ul>
               </div>
               <div>
                 <h3>摄像头手势</h3>
                 <ul>
-                  <li>右手移动 → 金色光标选照片，停一下（或捏合）就放大</li>
+                  <li>右手食指移动 → 金色光标选照片；停 0.6 秒或捏合放大，再捏合退出</li>
                   <li>左手左右移动 → 场景左右转动</li>
                   <li>双手远离或靠近 → 镜头拉远 / 推近</li>
-                  <li>快速下挥 → 散开，上挥 → 归位</li>
+                  <li>快速下挥 → 散开，上挥 → 归位（慢慢移动不会误触发）</li>
                 </ul>
               </div>
             </div>
             <p className="help-note">
-              照片只在你的电脑上处理：采样在内存里完成，原图存在浏览器 IndexedDB，摄像头画面不会离开本机。
+              照片只在浏览器里处理：采样在内存里完成，原图存在 IndexedDB，摄像头画面只供本页识别，不会上传到公网。
             </p>
             <button className="primary" onClick={() => setShowHelp(false)}>
               开始玩

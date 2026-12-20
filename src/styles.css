@@ -648,7 +648,7 @@ button.on {
 }
 
 #hand-cursor.target::before {
-  content: '停一下选中';
+  content: '停一下或捏合';
   position: absolute;
   top: 50px;
   left: 50%;

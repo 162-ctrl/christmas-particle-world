@@ -96,6 +96,10 @@ export interface GestureState {
   pvy: number;
   /** 光标连续出现的帧数：前几帧还没稳定，不做挥掌判定 */
   pointerFrames: number;
+  /** 光标当前速度（归一化屏幕/秒），用来判断"手是不是停住了" */
+  pointerSpeed: number;
+  /** 上一帧原始指尖 y，用于挥掌检测（不受平滑拖慢影响） */
+  rawY: number;
   swipeCooldown: number;
   swipeTravel: number;
 }
@@ -197,6 +201,8 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     pvx: 0,
     pvy: 0,
     pointerFrames: 0,
+    pointerSpeed: 0,
+    rawY: 0,
     swipeCooldown: 0,
     swipeTravel: 0,
   };
@@ -276,59 +282,12 @@ export function stepGestures(
   if (pointer) {
     state.lostFor = 0;
     state.hasPointer = true;
-    // 光标跟"掌心"而不是食指指尖：捏合时食指会蜷起来，用指尖会让光标在
-    // 确认的瞬间跳走（这是用户反馈"捏合时选不中"的根因）。
-    const palm = palmCenter(pointer.landmarks);
-    const dtSec = dt / 1000;
-    const prevYSmoothed = state.pointerY;
-    if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
-      // 刚拿到手（或刚重新出现）：直接吸附到掌心，不把这一跳当成挥掌
-      state.pointerX = palm.x;
-      state.pointerY = palm.y;
-      state.pvx = 0;
-      state.pvy = 0;
-      state.vy = 0;
-      state.swipeTravel = 0;
-      state.pointerFrames = 1;
-    } else {
-      state.pointerFrames++;
-      const nx = oneEuro(state.pointerX, palm.x, dtSec);
-      const ny = oneEuro(state.pointerY, palm.y, dtSec);
-      // 速度（EMA）→ 一点点预测补偿，抵消推理延迟造成的"拖后"
-      const k = Math.min(1, dt / 120);
-      state.pvx = state.pvx * (1 - k) + ((nx - state.pointerX) / Math.max(1e-3, dtSec)) * k;
-      state.pvy = state.pvy * (1 - k) + ((ny - state.pointerY) / Math.max(1e-3, dtSec)) * k;
-      state.pointerX = nx + state.pvx * dtSec * 0.55;
-      state.pointerY = ny + state.pvy * dtSec * 0.55;
-    }
-
-    // 挥掌：手掌竖直速度 + 位移同时达标才算，避免随手一抖就触发
-    const prevY = prevYSmoothed;
-    const dY = state.pointerY - prevY;
-    if (dt > 0) state.vy = state.vy * 0.6 + (dY / dtSec) * 0.4;
-    state.swipeTravel += dY;
-    if (state.swipeCooldown > 0) state.swipeCooldown = Math.max(0, state.swipeCooldown - dt);
-    if (state.pointerFrames > 3 && state.swipeCooldown <= 0) {
-      if (state.vy > cfg.swipeSpeed && state.swipeTravel > cfg.swipeTravel) {
-        events.push('swipeDown');
-        state.swipeCooldown = cfg.swipeCooldownMs;
-        state.swipeTravel = 0;
-        state.vy = 0;
-      } else if (state.vy < -cfg.swipeSpeed && state.swipeTravel < -cfg.swipeTravel) {
-        events.push('swipeUp');
-        state.swipeCooldown = cfg.swipeCooldownMs;
-        state.swipeTravel = 0;
-        state.vy = 0;
-      }
-    }
-    // 手停住时位移清零，避免缓慢移动累积成一次"挥掌"
-    if (Math.abs(state.vy) < cfg.swipeSpeed * 0.35) state.swipeTravel *= 0.82;
-
     const raw = pinchRatioOf(pointer.landmarks);
     state.pinchRatio = raw;
     state.pinchSmooth = smooth(state.pinchSmooth, raw, cfg.smoothAlpha);
     state.pointerOpenness = smooth(state.pointerOpenness, opennessOf(pointer.landmarks), cfg.smoothAlpha);
 
+    const wasPinched = state.pinched;
     if (!state.pinched) {
       if (state.pinchSmooth < cfg.pinchOn) {
         state.pinchDwell += dt;
@@ -353,9 +312,82 @@ export function stepGestures(
     } else {
       state.pinchDwell = Math.max(0, state.pinchDwell - dt * 1.5);
     }
+    const justReleased = wasPinched && !state.pinched;
+
+    // 光标跟"食指指尖"（符合直觉），但**捏合期间冻结在捏合开始的位置**：
+    // 捏合时食指会蜷回来，如果继续跟指尖，光标会在确认的瞬间跳走；
+    // 松开后再吸附到指尖。
+    const tip = pointer.landmarks[8];
+    const dtSec = dt / 1000;
+    const prevRawY = state.pointerFrames === 0 || justReleased ? tip.y : state.rawY;
+    state.rawY = tip.y;
+    if (state.pinched) {
+      // 冻结：不跟手，也不产生挥掌
+      if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
+        const palm = palmCenter(pointer.landmarks);
+        state.pointerX = palm.x;
+        state.pointerY = palm.y;
+        state.pointerFrames = 1;
+      }
+      state.pvx = 0;
+      state.pvy = 0;
+      state.vy = 0;
+      state.swipeTravel = 0;
+      state.pointerSpeed = 0;
+    } else {
+      if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0 || justReleased) {
+        // 刚拿到手 / 刚松开：直接吸附到指尖，不把这一跳当成挥掌
+        state.pointerX = tip.x;
+        state.pointerY = tip.y;
+        state.pvx = 0;
+        state.pvy = 0;
+        state.vy = 0;
+        state.swipeTravel = 0;
+        state.pointerFrames = 1;
+        state.pointerSpeed = 0;
+      } else {
+        state.pointerFrames++;
+        const nx = oneEuro(state.pointerX, tip.x, dtSec, 3.0, 0.4);
+        const ny = oneEuro(state.pointerY, tip.y, dtSec, 3.0, 0.4);
+        // 速度（EMA）→ 少量预测补偿（0.25 系数，避免过冲/来回抖）
+        const k = Math.min(1, dt / 120);
+        state.pvx = state.pvx * (1 - k) + ((nx - state.pointerX) / Math.max(1e-3, dtSec)) * k;
+        state.pvy = state.pvy * (1 - k) + ((ny - state.pointerY) / Math.max(1e-3, dtSec)) * k;
+        state.pointerX = nx + state.pvx * dtSec * 0.25;
+        state.pointerY = ny + state.pvy * dtSec * 0.25;
+        state.pointerSpeed = Math.hypot(state.pvx, state.pvy);
+      }
+
+      // 挥掌：水平速度 + 位移同时达标才算，避免随手一抖就触发
+      const dY = tip.y - prevRawY;
+      if (dt > 0) state.vy = state.vy * 0.6 + (dY / dtSec) * 0.4;
+      state.swipeTravel += dY;
+      if (state.swipeCooldown > 0) state.swipeCooldown = Math.max(0, state.swipeCooldown - dt);
+      if (state.pointerFrames > 3 && state.swipeCooldown <= 0) {
+        if (state.vy > cfg.swipeSpeed && state.swipeTravel > cfg.swipeTravel) {
+          events.push('swipeDown');
+          state.swipeCooldown = cfg.swipeCooldownMs;
+          state.swipeTravel = 0;
+          state.vy = 0;
+        } else if (state.vy < -cfg.swipeSpeed && state.swipeTravel < -cfg.swipeTravel) {
+          events.push('swipeUp');
+          state.swipeCooldown = cfg.swipeCooldownMs;
+          state.swipeTravel = 0;
+          state.vy = 0;
+        }
+      }
+      // 手停住时位移衰减清零，避免缓慢移动累积成一次"挥掌"
+      if (Math.abs(state.vy) < cfg.swipeSpeed * 0.35) state.swipeTravel *= 0.82;
+    }
   } else {
     state.hasPointer = false;
     state.lostFor += dt;
+    state.pointerFrames = 0;
+    state.pvx = 0;
+    state.pvy = 0;
+    state.vy = 0;
+    state.swipeTravel = 0;
+    state.pointerSpeed = 0;
     state.pinchRatio = 1;
     state.pinchSmooth = smooth(state.pinchSmooth, 1, Math.min(1, cfg.smoothAlpha * 0.6));
     if (state.lostFor > cfg.lostResetMs) {
