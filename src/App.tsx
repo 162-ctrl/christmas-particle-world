@@ -426,8 +426,8 @@ export default function App() {
     // 磁吸：先按矩形命中，没命中就吸最近的一张（半径 0.24），大幅降低"捏不中"的挫败感
     const id =
       info.pointer && world
-        ? (world.pickAt(info.pointer.x, info.pointer.y, 1.3) ??
-          world.nearestSlot(info.pointer.x, info.pointer.y, 0.24))
+        ? (world.pickAt(info.pointer.x, info.pointer.y, 1.5) ??
+          world.nearestSlot(info.pointer.x, info.pointer.y, 0.36))
         : null;
     if (cursor && id) cursor.classList.add('target');
     else if (cursor) cursor.classList.remove('target');
@@ -440,19 +440,19 @@ export default function App() {
     // 不再依赖捏合（用户反馈：捏合时手型变化很难稳定命中）。
     if (info.pointer) {
       const h = hoverRef.current;
-      // 手在快速划过照片时不累积悬停时间，避免"只是扫过"就自动聚焦
-      const steady = info.pointerSpeed < 0.9;
+      // 悬停 0.5s 选中：不再用速度阈值卡住（手部识别天然有抖动，之前会把计时一直清零）；
+      // 快速划过时因为停留时间不够自然不会选中。
+      const HOVER_MS = 500;
       if (id) {
         if (h.id === id) {
-          if (steady) h.ms += dtHover;
-          else h.ms = Math.max(0, h.ms - dtHover * 0.8);
+          h.ms += dtHover;
         } else {
           h.id = id;
           h.ms = 0;
         }
         h.out = 0;
-        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, Math.max(0, h.ms / 600))));
-        if (h.ms >= 600 && focusedRef.current !== id) {
+        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, Math.max(0, h.ms / HOVER_MS))));
+        if (h.ms >= HOVER_MS && focusedRef.current !== id) {
           focusPhoto(id);
           h.ms = -1e9;
         }

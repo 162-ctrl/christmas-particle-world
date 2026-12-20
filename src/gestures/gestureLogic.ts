@@ -326,11 +326,14 @@ export function stepGestures(
     const dtSec = dt / 1000;
     const prevRawY = state.pointerFrames === 0 || justReleased ? tip.y : state.rawY;
     state.rawY = tip.y;
+    // 小幅增益：手不用伸到画面极边，在中间区域就能推到屏幕边（1.22 倍，两端 clamp）
+    const tipX = clamp01(0.5 + (tip.x - 0.5) * 1.22);
+    const tipY = clamp01(0.5 + (tip.y - 0.5) * 1.22);
 
     if (state.pinched && !wasPinched) {
       if (Number.isFinite(state.pointerX) && state.pointerFrames > 0) {
-        state.pinchOffsetX = state.pointerX - tip.x;
-        state.pinchOffsetY = state.pointerY - tip.y;
+        state.pinchOffsetX = state.pointerX - tipX;
+        state.pinchOffsetY = state.pointerY - tipY;
       } else {
         state.pinchOffsetX = 0;
         state.pinchOffsetY = 0;
@@ -343,8 +346,8 @@ export function stepGestures(
       if (Math.abs(state.pinchOffsetX) < 0.0008) state.pinchOffsetX = 0;
       if (Math.abs(state.pinchOffsetY) < 0.0008) state.pinchOffsetY = 0;
     }
-    const targetX = tip.x + state.pinchOffsetX;
-    const targetY = tip.y + state.pinchOffsetY;
+    const targetX = tipX + state.pinchOffsetX;
+    const targetY = tipY + state.pinchOffsetY;
 
     if (!Number.isFinite(state.pointerX) || state.pointerFrames === 0) {
       state.pointerX = targetX;
