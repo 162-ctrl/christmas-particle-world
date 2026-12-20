@@ -436,57 +436,30 @@ export default function App() {
       setHandTarget(id);
     }
 
-    // 悬停停留 = 选中：光标在同一张照片上停 0.55s 就聚焦，移开 0.9s 自动退出。
-    // 不再依赖捏合（用户反馈：捏合时手型变化很难稳定命中）。
-    if (info.pointer) {
-      const h = hoverRef.current;
-      // 悬停 0.5s 选中：不再用速度阈值卡住（手部识别天然有抖动，之前会把计时一直清零）；
-      // 快速划过时因为停留时间不够自然不会选中。
-      const HOVER_MS = 500;
-      if (id) {
-        if (h.id === id) {
-          h.ms += dtHover;
-        } else {
-          h.id = id;
-          h.ms = 0;
-        }
-        h.out = 0;
-        if (cursor) cursor.style.setProperty('--hold', String(Math.min(1, Math.max(0, h.ms / HOVER_MS))));
-        if (h.ms >= HOVER_MS && focusedRef.current !== id) {
-          focusPhoto(id);
-          h.ms = -1e9;
-        }
-      } else {
-        h.id = null;
-        h.ms = 0;
-        if (cursor) cursor.style.setProperty('--hold', '0');
-        if (focusedRef.current) {
-          h.out += dtHover;
-          if (h.out > 900) clearFocus();
-        }
-      }
-    }
+    // 悬停不再自动选中：右手握拳才是选取（握拳事件见 onGesture 的 'select'）
+    if (cursor) cursor.style.setProperty('--hold', '0');
 
     if (world) {
-      if (frame.hands.length >= 2) {
-        const [a, b] = frame.hands;
-        const d = Math.hypot(a.palm.x - b.palm.x, a.palm.y - b.palm.y);
-        world.setHandZoom(Math.min(26, Math.max(7, 7 + (0.78 - d) * 34)));
-
-        // 左手（屏幕上偏左那只）左右移动 → 转动整个场景；
-        // 右手（偏右那只）照旧当光标 + 捏合/停留选中。
-        const sorted = [...frame.hands].sort((p, q) => p.palm.x - q.palm.x);
-        const rotor = sorted[0];
-        const prev = rotateRef.current;
-        if (prev !== null) {
-          const dx = rotor.palm.x - prev;
-          if (Math.abs(dx) > 0.002) world.rotateBy(-dx * 3.0);
-        }
-        rotateRef.current = rotor.palm.x;
+      // 左手张开/并拢 → 连续控制整体画面大小（张开推近放大，并拢拉远缩小）
+      if (info.spellPresent) {
+        const dist = 26 - info.openness * 19; // 0→26 远，1→7 近
+        world.setHandZoom(Math.min(26, Math.max(7, dist)));
       } else {
         world.setHandZoom(null);
+      }
+
+      // 右手左右拨动 → 整个场景左右转动
+      if (info.pointer) {
+        const prev = rotateRef.current;
+        if (prev !== null) {
+          const dx = info.pointer.x - prev;
+          if (Math.abs(dx) > 0.0015) world.rotateBy(-dx * 2.4);
+        }
+        rotateRef.current = info.pointer.x;
+      } else {
         rotateRef.current = null;
       }
+
       // 手在画面里移动 → 整层粒子/照片轻微摆动，形状保持不变
       if (info.pointer) world.setHandSway(info.pointer.x * 2 - 1, info.pointer.y * 2 - 1);
       // 指尖所在位置的粒子排斥场（和鼠标走同一套）
@@ -526,7 +499,7 @@ export default function App() {
 
   const onGesture = useCallback(
     (evt: GestureEvent) => {
-      if (evt.type === 'pinch') {
+      if (evt.type === 'select') {
         const id = handTargetRef.current;
         if (id && focusedRef.current === id) clearFocus();
         else if (id) focusPhoto(id);
@@ -714,9 +687,8 @@ export default function App() {
               <div>
                 <h3>摄像头手势</h3>
                 <ul>
-                  <li>右手食指移动 → 金色光标选照片；停 0.6 秒或捏合放大，再捏合退出</li>
-                  <li>左手左右移动 → 场景左右转动</li>
-                  <li>双手远离或靠近 → 镜头拉远 / 推近</li>
+                  <li>右手左右拨动 → 整个画面左右转动，光标对准照片；<b>右手握拳</b> → 选取 / 放大照片（再握拳退出）</li>
+                  <li>左手<b>张开 / 并拢</b> → 整体画面放大 / 缩小</li>
                   <li>快速下挥 → 散开，上挥 → 归位（慢慢移动不会误触发）</li>
                 </ul>
               </div>
@@ -948,7 +920,7 @@ export default function App() {
           <div className="row">
             <span>法术手张开</span>
             <b>
-              {hands.debugInfo.handCount >= 2 ? hands.debugInfo.openness.toFixed(2) : '—'}
+              {hands.debugInfo.spellPresent ? hands.debugInfo.openness.toFixed(2) : '—'}
             </b>
             <i>{hands.debugInfo.spellMode}</i>
           </div>

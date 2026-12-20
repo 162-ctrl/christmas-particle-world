@@ -39,8 +39,10 @@ export interface GestureFrameInfo {
   pinchRatio: number;
   pinched: boolean;
   spellMode: SpellMode;
-  /** 法术手（左手）张开度 */
+  /** 左手张开度（0 并拢/握拳，1 张开）：控制整体画面大小 */
   openness: number;
+  /** 画面中是否有左手（用于切换缩放控制） */
+  spellPresent: boolean;
   /** 指针手（右手）张开度 */
   pointerOpenness: number;
   /** 光标速度（归一化屏幕/秒）；悬停计时在快速划过时不累积 */
@@ -153,6 +155,7 @@ export function useHandControl(opts: HandControlOptions = {}): {
       pinched: st.pinched,
       spellMode: st.spellMode,
       openness: st.spellOpenness,
+      spellPresent: st.hasSpell,
       pointerOpenness: st.pointerOpenness,
       pointerSpeed: st.pointerSpeed,
       handCount: st.handCount,

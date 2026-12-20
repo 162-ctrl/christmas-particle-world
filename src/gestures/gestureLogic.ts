@@ -17,7 +17,7 @@ export interface HandSample {
   landmarks: Pt[];
 }
 
-export type GestureEventType = 'pinch' | 'release' | 'spread' | 'fist' | 'swipeUp' | 'swipeDown';
+export type GestureEventType = 'pinch' | 'release' | 'spread' | 'fist' | 'swipeUp' | 'swipeDown' | 'select';
 
 export type SpellMode = 'none' | 'open' | 'fist';
 
@@ -85,10 +85,18 @@ export interface GestureState {
   pointerY: number;
   hasPointer: boolean;
   handCount: number;
-  /** 调试用：左手张开程度（归一化 0..1） */
+  /** 左手张开程度（归一化 0..1）：0 并拢/握拳，1 张开 —— 控制整体画面大小 */
   spellOpenness: number;
-  /** 调试用：指针手张开程度 */
+  /** 是否存在左手（用于判断是否由左手控制缩放） */
+  hasSpell: boolean;
+  /** 指针手张开程度 */
   pointerOpenness: number;
+  /** 右手握拳状态：握拳 = 选取图片（带迟滞，避免重复触发） */
+  pointerFist: boolean;
+  /** 握拳确认计时 */
+  pointerFistDwell: number;
+  /** 选取后的冷却计时 */
+  pointerFistCooldown: number;
   /** 手掌竖直速度（归一化屏幕/秒），负值向上 */
   vy: number;
   /** 平滑后的光标速度（归一化屏幕/秒），用于一帧左右的预测补偿 */
@@ -199,7 +207,11 @@ export function createGestureState(cfg?: Partial<GestureConfig>): GestureState {
     hasPointer: false,
     handCount: 0,
     spellOpenness: 0,
+    hasSpell: false,
     pointerOpenness: 0,
+    pointerFist: false,
+    pointerFistDwell: 0,
+    pointerFistCooldown: 0,
     vy: 0,
     pvx: 0,
     pvy: 0,
@@ -250,8 +262,10 @@ export function assignRoles(
 ): { pointer: HandSample | null; spell: HandSample | null } {
   if (hands.length === 0) return { pointer: null, spell: null };
   if (hands.length === 1) {
-    // 只有一只手时只做指针，避免"顺手张手"被当成扩散
-    return { pointer: hands[0], spell: null };
+    // 单手：指针手所在的一侧 = 右手（指针/转动/握拳选取）；
+    // 另一侧 = 左手（张开/并拢控制整体画面大小）
+    const onPointerSide = pointerSide === 'right' ? hands[0].landmarks[8].x >= 0.5 : hands[0].landmarks[8].x <= 0.5;
+    return onPointerSide ? { pointer: hands[0], spell: null } : { pointer: null, spell: hands[0] };
   }
   const sorted = [...hands].sort((a, b) => a.landmarks[8].x - b.landmarks[8].x);
   const right = sorted[sorted.length - 1];
@@ -283,6 +297,7 @@ export function stepGestures(
   const { pointer, spell } = assignRoles(hands, cfg.pointerSide);
 
   if (state.pinchCooldown > 0) state.pinchCooldown = Math.max(0, state.pinchCooldown - dt);
+  if (state.pointerFistCooldown > 0) state.pointerFistCooldown = Math.max(0, state.pointerFistCooldown - dt);
 
   if (pointer) {
     state.lostFor = 0;
@@ -318,6 +333,32 @@ export function stepGestures(
       state.pinchDwell = Math.max(0, state.pinchDwell - dt * 1.5);
     }
     const justReleased = wasPinched && !state.pinched;
+
+    // 右手握拳 = 选取图片：张开度低于 fistEnter 并保持 pinchDwellMs，
+    // 张开到 fistExit 以上才复位；每次握拳只触发一次 select。
+    if (!state.pointerFist) {
+      if (state.pointerOpenness < cfg.fistEnter) {
+        state.pointerFistDwell += dt;
+        if (state.pointerFistDwell >= cfg.pinchDwellMs) {
+          state.pointerFist = true;
+          state.pointerFistDwell = 0;
+          if (state.pointerFistCooldown <= 0) {
+            events.push('select');
+            state.pointerFistCooldown = cfg.pinchCooldownMs;
+          }
+        }
+      } else {
+        state.pointerFistDwell = Math.max(0, state.pointerFistDwell - dt * 1.5);
+      }
+    } else if (state.pointerOpenness > cfg.fistExit) {
+      state.pointerFistDwell += dt;
+      if (state.pointerFistDwell >= cfg.pinchDwellMs) {
+        state.pointerFist = false;
+        state.pointerFistDwell = 0;
+      }
+    } else {
+      state.pointerFistDwell = Math.max(0, state.pointerFistDwell - dt * 1.5);
+    }
 
     // 光标跟"食指指尖"（符合直觉）。捏合开始时记下"光标 - 指尖"的偏移，
     // 捏合期间仍照常跟手移动（只是加上这个偏移，手指蜷起时不会被拖走）；
@@ -412,14 +453,21 @@ export function stepGestures(
       // 手移出画面：静默复位，不产生 release，避免"离开即触发"
       state.pinched = false;
       state.pinchDwell = 0;
+      state.pointerFist = false;
+      state.pointerFistDwell = 0;
     }
   }
 
-  if (spell && cfg.useSpell) {
+  // 左手：张开度始终平滑（无论是否启用法术手势），用于连续控制整体画面大小
+  state.hasSpell = Boolean(spell);
+  if (spell) {
     const open = opennessOf(spell.landmarks);
     state.spellOpenness = smooth(state.spellOpenness, open, cfg.smoothAlpha);
 
-    if (state.spellMode === 'none') {
+    if (!cfg.useSpell) {
+      state.spellMode = 'none';
+      state.spellDwell = 0;
+    } else if (state.spellMode === 'none') {
       const wantOpen = state.spellOpenness > cfg.openEnter;
       const wantFist = state.spellOpenness < cfg.fistEnter;
       if (wantOpen || wantFist) {
