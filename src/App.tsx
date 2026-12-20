@@ -4,7 +4,12 @@ import { ParticleWorld } from './engine/World';
 import { PhotoPoints } from './engine/PhotoPoints';
 import { drawDemoArtwork } from './engine/demoArt';
 import { listPhotos, putPhoto, removePhoto, type StoredPhoto } from './storage/photoStore';
-import { useHandControl, type GestureEvent, type GestureFrameInfo } from './gestures/useHandControl';
+import {
+  useHandControl,
+  type CameraSource,
+  type GestureEvent,
+  type GestureFrameInfo,
+} from './gestures/useHandControl';
 import { HAND_CONNECTIONS } from './gestures/connections';
 import type { HandFrame } from './gestures/hands';
 import { SCENES, type SceneId } from './engine/scenes';
@@ -345,6 +350,13 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get('debug') === '1',
     [],
   );
+  // 摄像头来源：手机默认用电脑推流（remote），电脑默认用本机镜头（local）；?cam=remote/local 可强制
+  const initialCam = useMemo<CameraSource>(() => {
+    const q = new URLSearchParams(window.location.search).get('cam');
+    if (q === 'remote' || q === 'local') return q;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? 'remote' : 'local';
+  }, []);
+  const [camSource, setCamSource] = useState<CameraSource>(initialCam);
 
   /* 真机阈值校准：?debug=1 面板里观测极值，一键写进 localStorage */
   const [effectiveCfg, setEffectiveCfg] = useState<GestureConfig>(() => ({
@@ -530,6 +542,7 @@ export default function App() {
     demo: demoHands,
     pointerSide,
     debug: debugHud,
+    source: camSource,
   });
 
   useEffect(() => {
@@ -845,6 +858,23 @@ export default function App() {
             </svg>
             {hands.status === 'running' ? '关闭手势' : hands.status === 'loading' ? '加载中…' : '手势识别'}
           </button>
+          {!demoHands && (
+            <button
+              title="手机访问时选「电脑」：由电脑上的摄像头采集并推流到本页"
+              className={camSource === 'remote' ? 'on' : ''}
+              onClick={() => {
+                if (hands.status === 'running' || hands.status === 'loading') hands.stop();
+                setCamSource((s) => (s === 'local' ? 'remote' : 'local'));
+                flash(
+                  camSource === 'local'
+                    ? '已切换到电脑摄像头，点「手势识别」开始'
+                    : '已切换到本机摄像头，点「手势识别」开始',
+                );
+              }}
+            >
+              摄像头：{camSource === 'remote' ? '电脑' : '本机'}
+            </button>
+          )}
           <button
             className={sound ? 'on' : ''}
             title="程序化合成的风声、铃声与气流声"
@@ -934,7 +964,11 @@ export default function App() {
 
       {(hands.status === 'running' || hands.status === 'loading') && (
         <div className={`hand-panel${hands.status === 'running' ? ' live' : ''}`}>
-          <video ref={hands.videoRef} muted playsInline />
+          {camSource === 'remote' && !demoHands ? (
+            <canvas ref={hands.previewRef} className="hand-preview" width={150} height={112} />
+          ) : (
+            <video ref={hands.videoRef} muted playsInline />
+          )}
           <canvas ref={overlayRef} width={150} height={112} />
           <div className="hand-tip">{hands.message}</div>
         </div>

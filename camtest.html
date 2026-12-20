@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>camera test</title></head>
+  <body>
+    <pre id="out">pending</pre>
+    <script>
+      const out = document.getElementById('out');
+      async function main() {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const cams = devices.filter((d) => d.kind === 'videoinput').map((d) => d.label || '(unlabeled)');
+          let msg = 'devices=' + JSON.stringify(cams) + '\n';
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          const track = stream.getVideoTracks()[0];
+          const settings = track.getSettings();
+          msg += 'OK ' + track.label + ' ' + settings.width + 'x' + settings.height + '\n';
+          stream.getTracks().forEach((t) => t.stop());
+          out.textContent = msg;
+          document.title = 'cam-ok';
+        } catch (e) {
+          out.textContent = 'ERR ' + e.name + ': ' + e.message;
+          document.title = 'cam-err-' + e.name;
+        }
+      }
+      main();
+    </script>
+  </body>
+</html>

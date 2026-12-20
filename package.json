@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 5175",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --port 5176"
+    "preview": "vite preview --port 5176",
+    "remote": "python scripts\\serve_remote.py"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",

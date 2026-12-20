@@ -547,6 +547,17 @@ button.on {
   pointer-events: none;
 }
 
+/* remote 模式：MJPEG 解码后的预览画面（在文档流里，占据 video 那一格） */
+.hand-panel canvas.hand-preview {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 112px;
+  object-fit: cover;
+  opacity: 0.72;
+  filter: saturate(0.7);
+}
+
 .hand-panel .hand-tip {
   padding: 6px 8px;
   font-size: 10px;

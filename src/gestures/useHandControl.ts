@@ -6,6 +6,10 @@
  *   屏幕左侧的手 = 法术手：张开 = 扩散，握拳 = 聚合
  *   两只手同时出现时用双手间距缩放镜头
  *
+ * 摄像头来源：
+ *   local  = 浏览器 getUserMedia（电脑本机 / HTTPS 手机本机）
+ *   remote = 服务端 /cam/stream（电脑上的 OpenCV 采集，手机通过局域网观看）
+ *
  * 手势判定全部在 gestureLogic.ts（纯函数、可单测）里做：
  * 平滑 + 迟滞 + dwell + cooldown，避免"捏不住"和"乱触发"。
  */
@@ -22,6 +26,7 @@ import {
 } from './gestureLogic';
 
 export type HandStatus = 'off' | 'loading' | 'running' | 'denied' | 'error';
+export type CameraSource = 'local' | 'remote';
 
 export interface GestureEvent {
   type: GestureEventType;
@@ -54,6 +59,8 @@ export interface HandControlOptions {
   pointerSide?: 'left' | 'right';
   /** 打开调试快照（约 8fps 更新，仅供调试浮层使用） */
   debug?: boolean;
+  /** 摄像头来源：本机（浏览器）还是服务端推送的电脑摄像头 */
+  source?: CameraSource;
 }
 
 const DEMO_IMAGE = '/hand-sample.jpg';
@@ -62,20 +69,33 @@ export function useHandControl(opts: HandControlOptions = {}): {
   status: HandStatus;
   message: string;
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  /** remote 模式下显示 JPEG 画面的 canvas */
+  previewRef: React.RefObject<HTMLCanvasElement | null>;
   start: () => Promise<void>;
   stop: () => void;
   debugInfo: GestureFrameInfo | null;
 } {
-  const { onFrame, onGesture, demo = false, pointerSide = 'right', debug = false } = opts;
+  const {
+    onFrame,
+    onGesture,
+    demo = false,
+    pointerSide = 'right',
+    debug = false,
+    source = 'local',
+  } = opts;
   const [status, setStatus] = useState<HandStatus>('off');
   const [message, setMessage] = useState('');
   const [debugInfo, setDebugInfo] = useState<GestureFrameInfo | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const previewRef = useRef<HTMLCanvasElement | null>(null);
   const trackerRef = useRef<HandTracker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const remoteCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef(0);
   const runningRef = useRef(false);
+  const runIdRef = useRef(0);
   const gestureState = useRef(createGestureState({ pointerSide, ...loadGestureOverrides() }));
   const debugEnabled = useRef(debug);
   const lastDebugAt = useRef(0);
@@ -88,13 +108,18 @@ export function useHandControl(opts: HandControlOptions = {}): {
   debugEnabled.current = debug;
 
   const stop = useCallback(() => {
+    runIdRef.current++;
     runningRef.current = false;
     cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
+    abortRef.current?.abort();
+    abortRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     const video = videoRef.current;
     if (video) video.srcObject = null;
+    const pv = previewRef.current;
+    if (pv) pv.getContext('2d')?.clearRect(0, 0, pv.width, pv.height);
     trackerRef.current?.close();
     trackerRef.current = null;
     gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
@@ -152,8 +177,6 @@ export function useHandControl(opts: HandControlOptions = {}): {
     if (!video || !tracker) return;
     let last = performance.now();
 
-    // 每来一帧摄像头画面就跑一次推理（不再固定 40ms 节流）：
-    // 节流会让光标凭空多出 40ms 延迟，这是"跟手差"的主因之一。
     const runDetect = (now: number) => {
       if (!runningRef.current) return;
       if (video.readyState < 2 || video.videoWidth === 0) return;
@@ -191,19 +214,148 @@ export function useHandControl(opts: HandControlOptions = {}): {
     rafRef.current = requestAnimationFrame(step);
   }, [emit]);
 
+  /**
+   * remote 模式：读取服务端 /cam/stream 的 MJPEG 流，按 JPEG 的 SOI/EOI 切帧，
+   * 解码后画到离屏 canvas 再做 MediaPipe 视频推理，同时把画面画到预览 canvas。
+   */
+  const loopRemote = useCallback(
+    async (
+      reader: ReadableStreamDefaultReader<Uint8Array>,
+      signal: AbortSignal,
+    ) => {
+      const tracker = trackerRef.current;
+      if (!tracker) return;
+      if (!remoteCanvasRef.current) remoteCanvasRef.current = document.createElement('canvas');
+      const canvas = remoteCanvasRef.current;
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      let buf = new Uint8Array(0);
+      let last = performance.now();
+
+      const findMarker = (data: Uint8Array, m0: number, m1: number, from: number): number => {
+        for (let i = from; i < data.length - 1; i++) {
+          if (data[i] === m0 && data[i + 1] === m1) return i;
+        }
+        return -1;
+      };
+
+      const handleJpeg = async (jpeg: Uint8Array) => {
+        if (!runningRef.current) return;
+        let bmp: ImageBitmap | null = null;
+        try {
+          // 复制一份到自有 ArrayBuffer：stream 分片来的 Uint8Array 可能是 SharedArrayBuffer 视图
+          const bytes = new Uint8Array(jpeg.byteLength);
+          bytes.set(jpeg);
+          const blob = new Blob([bytes], { type: 'image/jpeg' });
+          if (typeof createImageBitmap === 'function') {
+            bmp = await createImageBitmap(blob);
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+          } else {
+            const url = URL.createObjectURL(blob);
+            try {
+              const img = new Image();
+              img.src = url;
+              await img.decode();
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          }
+          const pv = previewRef.current;
+          if (pv) {
+            const pctx = pv.getContext('2d');
+            if (pctx) {
+              pctx.save();
+              // 镜像显示，和骨架叠加层、镜像后的手部坐标一致
+              pctx.translate(pv.width, 0);
+              pctx.scale(-1, 1);
+              pctx.drawImage(canvas, 0, 0, pv.width, pv.height);
+              pctx.restore();
+            }
+          }
+        } finally {
+          bmp?.close();
+        }
+        if (!runningRef.current) return;
+        const now = performance.now();
+        const dt = Math.max(1, now - last);
+        last = now;
+        try {
+          const t0 = performance.now();
+          const frame = tracker.detectVideo(canvas, now);
+          const took = performance.now() - t0;
+          const perf = perfRef.current;
+          perf.emaMs = perf.emaMs > 0 ? perf.emaMs * 0.8 + took * 0.2 : took;
+          emit(frame, dt);
+        } catch {
+          /* 单帧失败不打断 */
+        }
+      };
+
+      try {
+        while (runningRef.current) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value || value.length === 0) continue;
+          const merged = new Uint8Array(buf.length + value.length);
+          merged.set(buf);
+          merged.set(value, buf.length);
+          buf = merged;
+
+          let soi = findMarker(buf, 0xff, 0xd8, 0);
+          if (soi < 0) {
+            if (buf.length > 1) buf = buf.slice(buf.length - 1);
+            continue;
+          }
+          if (soi > 0) buf = buf.slice(soi);
+
+          while (runningRef.current) {
+            const eoi = findMarker(buf, 0xff, 0xd9, 2);
+            if (eoi < 0) break;
+            const jpeg = buf.slice(0, eoi + 2);
+            buf = buf.slice(eoi + 2);
+            await handleJpeg(jpeg);
+            const next = findMarker(buf, 0xff, 0xd8, 0);
+            if (next < 0) {
+              if (buf.length > 1) buf = buf.slice(buf.length - 1);
+              break;
+            }
+            if (next > 0) buf = buf.slice(next);
+          }
+        }
+      } catch (err) {
+        if (!signal.aborted && runningRef.current) {
+          const e = err as Error;
+          setMessage(`远程摄像头连接中断：${e.message || e.name}`);
+        }
+      }
+    },
+    [emit],
+  );
+
   const start = useCallback(async () => {
     if (runningRef.current) return;
+    const runId = ++runIdRef.current;
     setStatus('loading');
-    setMessage('正在加载手势模型…');
+    setMessage(source === 'remote' ? '正在连接电脑摄像头…' : '正在加载手势模型…');
 
     try {
       // MediaPipe（约 400 KB）按需加载，不进首屏包
       const { HandTracker } = await import('./hands');
+      if (runId !== runIdRef.current) return;
+
       if (demo) {
         // ?hands=demo2：额外合成一只"法术手"，让它规律地张开/握拳，
         // 用来在没有摄像头的环境里验证双手链路（扩散 / 聚合 / 双手缩放）。
         const twoHands = new URLSearchParams(window.location.search).get('hands') === 'demo2';
         const tracker = await HandTracker.create({ mode: 'IMAGE', numHands: 2, mirror: true });
+        if (runId !== runIdRef.current) {
+          tracker.close();
+          return;
+        }
         trackerRef.current = tracker;
         const img = new Image();
         img.src = DEMO_IMAGE;
@@ -283,27 +435,97 @@ export function useHandControl(opts: HandControlOptions = {}): {
         return;
       }
 
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw Object.assign(new Error('浏览器不支持摄像头'), { name: 'NoMediaDevices' });
+      if (source === 'remote') {
+        setMessage('正在加载手势模型…');
+        const tracker = await HandTracker.create({ mode: 'VIDEO', numHands: 2, mirror: true });
+        if (runId !== runIdRef.current) {
+          tracker.close();
+          return;
+        }
+        trackerRef.current = tracker;
+        setMessage('正在连接电脑摄像头…');
+        // 等 React 把预览 canvas 渲染出来（loading 状态已触发渲染）
+        for (let i = 0; i < 12 && !previewRef.current; i++) {
+          await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+        let resp: Response;
+        try {
+          resp = await fetch('/cam/stream', { signal: controller.signal, cache: 'no-store' });
+        } catch {
+          throw new Error(
+            '连接不到电脑摄像头：请确认电脑端运行着 scripts/serve_remote.py，并用同一个地址打开本页',
+          );
+        }
+        if (runId !== runIdRef.current) return;
+        if (!resp.ok || !resp.body) {
+          let detail = '';
+          try {
+            detail = await resp.text();
+          } catch {
+            /* ignore */
+          }
+          let msg = `电脑摄像头不可用（HTTP ${resp.status}）`;
+          try {
+            const parsed = JSON.parse(detail) as { error?: string };
+            if (parsed?.error) msg = `电脑摄像头不可用：${parsed.error}`;
+          } catch {
+            if (detail) msg = `电脑摄像头不可用：${detail.slice(0, 100)}`;
+          }
+          throw new Error(msg);
+        }
+        runningRef.current = true;
+        gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
+        setStatus('running');
+        setMessage('识别中 · 电脑摄像头');
+        void loopRemote(resp.body.getReader(), controller.signal);
+        return;
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 480 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 30, max: 60 },
-          facingMode: 'user',
-        },
-        audio: false,
-      });
+      if (!navigator.mediaDevices?.getUserMedia) {
+        const msg = window.isSecureContext
+          ? '浏览器不支持摄像头'
+          : '当前页面不是安全连接：电脑请用 http://localhost:5175 ；手机用手机摄像头请用 https://IP:8443';
+        throw Object.assign(new Error(msg), { name: 'NoMediaDevices' });
+      }
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 480 },
+            height: { ideal: 360 },
+            frameRate: { ideal: 30, max: 60 },
+            facingMode: 'user',
+          },
+          audio: false,
+        });
+      } catch (err) {
+        // 个别摄像头不接受 facingMode/分辨率约束，退回最宽松的约束再试一次
+        if ((err as Error).name === 'OverconstrainedError') {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw err;
+        }
+      }
+      if (runId !== runIdRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       const video = videoRef.current;
       if (!video) throw new Error('缺少视频元素');
       video.srcObject = stream;
       await video.play();
+      if (runId !== runIdRef.current) return;
 
       setMessage('正在加载手势模型…');
       const tracker = await HandTracker.create({ mode: 'VIDEO', numHands: 2, mirror: true });
+      if (runId !== runIdRef.current) {
+        tracker.close();
+        return;
+      }
       trackerRef.current = tracker;
       gestureState.current = createGestureState({ pointerSide, ...loadGestureOverrides() });
       runningRef.current = true;
@@ -311,24 +533,31 @@ export function useHandControl(opts: HandControlOptions = {}): {
       setMessage('识别中 · 右手选照片（停一下或捏合），左手左右转动场景');
       void loopVideo();
     } catch (err) {
+      if (runId !== runIdRef.current) return;
       const e = err as Error & { name?: string };
       runningRef.current = false;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError') {
         setStatus('denied');
-        setMessage('摄像头权限被拒绝');
-      } else if (e.name === 'NotFoundError' || e.name === 'NotReadableError' || e.name === 'NoMediaDevices') {
+        setMessage('摄像头权限被拒绝：请在地址栏左侧允许摄像头后重试');
+      } else if (e.name === 'NotFoundError') {
         setStatus('error');
         setMessage('没有找到可用摄像头');
+      } else if (e.name === 'NotReadableError') {
+        setStatus('error');
+        setMessage('摄像头被其它程序占用或无法启动（关闭占用摄像头的应用后重试）');
+      } else if (e.name === 'NoMediaDevices') {
+        setStatus('error');
+        setMessage(e.message || '浏览器不支持摄像头');
       } else {
         setStatus('error');
         setMessage(e.message || '手势识别启动失败');
       }
     }
-  }, [demo, pointerSide, emit, loopVideo]);
+  }, [demo, pointerSide, emit, loopVideo, loopRemote, source]);
 
   useEffect(() => () => stop(), [stop]);
 
-  return { status, message, videoRef, start, stop, debugInfo };
+  return { status, message, videoRef, previewRef, start, stop, debugInfo };
 }

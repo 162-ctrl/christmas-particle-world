@@ -128,8 +128,11 @@ export class HandTracker {
     return new HandTracker(landmarker, mode, opts.mirror ?? true);
   }
 
-  /** 连续视频帧识别（runningMode = VIDEO） */
-  detectVideo(video: HTMLVideoElement, timestampMs: number): HandFrame {
+  /** 连续视频帧识别（runningMode = VIDEO）；远程摄像头把它一帧帧画到 canvas 上也走这里 */
+  detectVideo(
+    video: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement | ImageBitmap,
+    timestampMs: number,
+  ): HandFrame {
     if (this.mode !== 'VIDEO') throw new Error('当前识别器不是视频模式');
     // MediaPipe 要求时间戳严格递增
     const ts = Math.max(timestampMs, this.lastTimestamp + 1);
