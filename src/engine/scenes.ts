@@ -196,24 +196,25 @@ function pack(out: { p: number[]; c: number[]; s: number[]; z: number[] }): Deco
 
 function treeDecor(): DecorSet {
   const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
-  const N = 6800;
+  const N = 10500;
   for (let i = 0; i < N; i++) {
     const t = Math.pow(Math.random(), 0.72);
     const y = -3.6 + t * 7.2;
     // 分层树形：让轮廓有松枝的起伏，而不是光滑圆锥
-    const tier = 0.8 + 0.2 * Math.sin(t * 26.0 + 1.2);
+    const tier = 0.78 + 0.22 * Math.sin(t * 24.0 + 1.2);
     const maxR = 3.35 * (1 - t * 0.93) * tier;
     const a = Math.random() * TAU;
-    const depth = Math.sqrt(Math.random());
+    // 更多粒子落在表面：轮廓更实、内部更通透
+    const depth = Math.pow(Math.random(), 0.38);
     const r = maxR * depth;
     const front = depth;
     const light = Math.random();
-    if (light < 0.055) {
+    if (light < 0.045) {
       // 暖色彩灯
       const warm = Math.random();
       push(out, Math.cos(a) * r, y, Math.sin(a) * r,
-        1.0, 0.72 + warm * 0.22, 0.32 + warm * 0.3, 2.2 + front * 2.0, Math.random());
-    } else if (light < 0.085) {
+        1.0, 0.7 + warm * 0.22, 0.3 + warm * 0.3, 2.6 + front * 2.2, Math.random());
+    } else if (light < 0.08) {
       // 少量彩色挂饰
       const c = [
         [1.0, 0.34, 0.4],
@@ -223,9 +224,9 @@ function treeDecor(): DecorSet {
       push(out, Math.cos(a) * r, y, Math.sin(a) * r, c[0], c[1], c[2], 2.6, Math.random());
     } else {
       // 松枝：冷绿，越靠外越暗
-      const shade = 0.2 + 0.62 * front;
+      const shade = 0.26 + 0.72 * front;
       push(out, Math.cos(a) * r, y, Math.sin(a) * r,
-        0.07 * shade, 0.6 * shade, 0.34 * shade, 1.1 + front * 1.3, Math.random());
+        0.07 * shade, 0.66 * shade, 0.36 * shade, 1.3 + front * 1.5, Math.random());
     }
   }
   // 树顶星

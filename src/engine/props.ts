@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 export type PropKind = 'gift' | 'bauble' | 'bell';
 
-const SIZE = 160;
+const SIZE = 256;
 
 function canvas(): { cv: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const cv = document.createElement('canvas');
@@ -190,9 +190,10 @@ export function propTexture(kind: PropKind, tone: number): THREE.Texture {
   const tex = new THREE.Texture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
-  tex.minFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -219,9 +220,9 @@ export function createProps(count = 18): PropSprite[] {
     const sprite = new THREE.Sprite(mat);
     // 沿椭圆环绕，且刻意避开正中央（那里是树和标题）
     const a = (i / count) * Math.PI * 2 + (i % 3) * 0.19;
-    const r = 6.4 + ((i * 1.9) % 3.4);
-    const baseY = -2.5 + ((i * 2.7) % 5.6);
-    const size = 0.5 + ((i * 0.29) % 0.36);
+    const r = 7.0 + ((i * 1.9) % 3.2);
+    const baseY = -2.8 + ((i * 2.7) % 5.8);
+    const size = 0.3 + ((i * 0.21) % 0.26);
     sprite.position.set(Math.cos(a) * r, baseY, Math.sin(a) * r * 0.62 - 1.2);
     sprite.scale.set(size, size, 1);
     out.push({ sprite, baseY, phase: i * 0.77, spin: ((i % 5) - 2) * 0.06 });

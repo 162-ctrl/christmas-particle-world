@@ -236,9 +236,10 @@ export class PhotoPoints {
     // 指针靠近处会被挖空，由上面那层粒子接管 —— 于是既清晰又能散成星尘。
     const texture = new THREE.Texture(source);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.minFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 8;
     texture.needsUpdate = true;
     this.card = new PhotoCard(texture, Number.isFinite(aspect) && aspect > 0 ? aspect : 1, {
       sourceUrl: opts.sourceUrl,

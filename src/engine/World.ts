@@ -92,6 +92,10 @@ export class ParticleWorld {
       alpha: true,
       powerPreference: 'high-performance',
     });
+    // 电影感色调映射：高光（树顶星、极光、彩灯）不再过曝成一片白，暗部层次更好
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setClearColor(0x000000, 0);
@@ -123,9 +127,9 @@ export class ParticleWorld {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      ParticleWorld.isMobile() ? 0.38 : 0.55,
-      0.55,
-      0.78,
+      ParticleWorld.isMobile() ? 0.34 : 0.46,
+      0.62,
+      0.86,
     );
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -172,7 +176,7 @@ export class ParticleWorld {
     }
     this.props = [];
     if (id === 'tree') {
-      this.props = createProps(ParticleWorld.isMobile() ? 12 : 22);
+      this.props = createProps(ParticleWorld.isMobile() ? 10 : 16);
       for (const p of this.props) this.stage.add(p.sprite);
     }
 
@@ -637,10 +641,10 @@ export class ParticleWorld {
   /* ------------------------------ 生命周期 -------------------------- */
   private targetPixelRatio(): number {
     const dpr = window.devicePixelRatio || 1;
-    const cap = ParticleWorld.isMobile() ? 1.5 : 2;
+    const cap = ParticleWorld.isMobile() ? 1.75 : 2;
     if (this.quality >= 2) return Math.min(dpr, cap);
-    if (this.quality === 1) return Math.min(dpr, Math.min(cap, 1.35));
-    return 1;
+    if (this.quality === 1) return Math.min(dpr, Math.min(cap, 1.5));
+    return Math.min(dpr, 1.25);
   }
 
   private onResize = (): void => {
@@ -677,7 +681,7 @@ export class ParticleWorld {
       m.uTime.value = now;
 
       // 开场结束后光带降到 0.62：留作圣诞树的"灯串"，但不压过照片
-      const settled = t > 6.0 ? 0.62 : 0.95;
+      const settled = t > 6.0 ? 0.34 : 0.9;
       if (!this.introOn) {
         m.uUnroll.value = 1;
         m.uAlpha.value = settled * (t > 6.0 ? 0.7 : 0.95);
@@ -827,16 +831,16 @@ export class ParticleWorld {
    * 保证交互仍然顺滑（照片数量与粒子数不变，只是渲染开销下降）。
    */
   private adaptQuality(fps: number): void {
-    if (fps >= 38) {
+    if (fps >= 34) {
       this.slowRounds = 0;
       return;
     }
     this.slowRounds++;
-    if (this.slowRounds < 3) return;
+    if (this.slowRounds < 4) return;
     this.slowRounds = 0;
     if (this.quality > 0) {
       this.quality--;
-      this.bloom.strength = this.quality === 1 ? 0.42 : 0.3;
+      this.bloom.strength = this.quality === 1 ? 0.34 : 0.26;
       this.onResize();
     }
   }
@@ -844,7 +848,7 @@ export class ParticleWorld {
   private frames = 0;
   private lastFpsAt = 0;
   private slowRounds = 0;
-  private quality = ParticleWorld.isMobile() ? 1 : 2;
+  private quality = 2;
 
   /** 手机/窄屏：降粒子密度、降 bloom、限制像素比 */
   static isMobile(): boolean {

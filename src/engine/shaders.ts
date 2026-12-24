@@ -67,9 +67,9 @@ export const decorFrag = /* glsl */ `
     vec2 pc = gl_PointCoord - 0.5;
     float d = length(pc) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 7.0);
+    float a = exp(-d * d * 8.5);
     // 粒子重叠很多，需要逐点压暗，否则叠加后会糊成白色
-    gl_FragColor = vec4(vColor * 0.78, a * vA * uFade);
+    gl_FragColor = vec4(vColor * 0.66, a * vA * uFade);
   }
 `;
 

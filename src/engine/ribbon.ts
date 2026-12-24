@@ -63,7 +63,7 @@ const ribbonVert = /* glsl */ `
     vAlpha = uAlpha * twinkle * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.86, 1.0, t));
     vColor = mix(vec3(0.62, 0.92, 1.0), vec3(1.0, 0.96, 0.86), pow(t, 1.4));
 
-    gl_PointSize = clamp(aSize * uPixelRatio * 50.0 / max(1.0, -mv.z), 1.0, 8.0 * uPixelRatio);
+    gl_PointSize = clamp(aSize * uPixelRatio * 36.0 / max(1.0, -mv.z), 1.0, 6.0 * uPixelRatio);
   }
 `;
 
