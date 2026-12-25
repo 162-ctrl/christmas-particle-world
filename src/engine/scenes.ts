@@ -69,21 +69,24 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
 
   switch (scene) {
     case 'tree': {
-      // 照片像挂饰一样贴在树冠表面: 高度按树身分布, 角度落在正面半弧,
-      // 尺寸缩小到树高的约两成, 并正面朝向镜头。
+      // 照片围绕整棵圣诞树一圈一圈地挂：按数量分成若干层环，
+      // 每一层铺满整圈，半径随树身锥度收窄，正面朝外（像挂饰）。
       const Y0 = -3.72;
       const H = 7.95;
       const R0 = 3.78;
-      const arc = Math.PI * 0.82;
-      const angle = -arc / 2 + ((index + 0.5) / n) * arc;
-      const t = 0.26 + ((index * 0.6180339) % 1) * 0.46;
-      const tier = 0.86 + 0.14 * Math.pow(Math.abs(Math.sin(t * Math.PI * 7.0 + 0.4)), 0.7);
-      const treeR = R0 * Math.pow(1 - t, 0.92) * tier;
+      const rows = n <= 5 ? 1 : Math.min(6, Math.ceil(n / 4));
+      const cols = Math.ceil(n / rows);
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const perRow = row === rows - 1 ? n - row * cols : cols;
+      const t = rows === 1 ? 0.42 : 0.2 + (row / (rows - 1)) * 0.58;
+      const angle = ((col + 0.5) / perRow) * Math.PI * 2 + row * 0.7;
+      const treeR = R0 * Math.pow(1 - t, 0.92);
+      const shell = Math.max(1.35, treeR * 0.94 + 0.72);
       const y = Y0 + t * H;
-      const shell = treeR + 0.62;
       const x = Math.sin(angle) * shell;
       const z = Math.cos(angle) * shell;
-      const yaw = Math.atan2(-x, 15.5 - z);
+      const yaw = angle;
       return {
         x,
         y,
