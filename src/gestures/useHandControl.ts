@@ -485,18 +485,20 @@ export function useHandControl(opts: HandControlOptions = {}): {
         }
         if (runId !== runIdRef.current) return;
         if (!resp.ok || !resp.body) {
-          let detail = '';
-          try {
-            detail = await resp.text();
-          } catch {
-            /* ignore */
-          }
           let msg = `电脑摄像头不可用（HTTP ${resp.status}）`;
           try {
-            const parsed = JSON.parse(detail) as { error?: string };
-            if (parsed?.error) msg = `电脑摄像头不可用：${parsed.error}`;
+            const ct = resp.headers.get('content-type') || '';
+            const detail = await resp.text();
+            if (ct.includes('application/json')) {
+              const parsed = JSON.parse(detail) as { error?: string };
+              if (parsed?.error) msg = `电脑摄像头不可用：${parsed.error}`;
+            } else if (ct.includes('text/html') || /^\s*<!doctype|^\s*<html/i.test(detail)) {
+              msg = `电脑摄像头不可用（HTTP ${resp.status}）：摄像头服务未就绪。请确认电脑端运行着 scripts/serve_remote.py，且 8092 端口没有被静态服务器占用`;
+            } else if (detail.trim()) {
+              msg = `电脑摄像头不可用：${detail.trim().slice(0, 100)}`;
+            }
           } catch {
-            if (detail) msg = `电脑摄像头不可用：${detail.slice(0, 100)}`;
+            /* 响应体读不出来就保留 HTTP 状态提示 */
           }
           throw new Error(msg);
         }
