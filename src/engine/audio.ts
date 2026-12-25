@@ -82,8 +82,11 @@ export class Ambience {
   private musicBus: GainNode | null = null;
   private started = false;
   private musicTimer = 0;
+  private endTimer = 0;
   private musicIdx = 0;
   private musicStart = 0;
+  /** 一曲播完自动停止时通知界面同步按钮状态 */
+  onEnded: (() => void) | null = null;
 
   get running(): boolean {
     return this.started;
@@ -159,6 +162,8 @@ export class Ambience {
     if (!this.ctx || !this.master) return;
     window.clearInterval(this.musicTimer);
     this.musicTimer = 0;
+    window.clearTimeout(this.endTimer);
+    this.endTimer = 0;
     const ctx = this.ctx;
     this.master.gain.cancelScheduledValues(ctx.currentTime);
     this.master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.6);
@@ -170,9 +175,10 @@ export class Ambience {
     this.master = null;
     this.musicBus = null;
     this.windGain = null;
+    this.onEnded?.();
   }
 
-  /** 提前 0.6 秒把音符排进 Web Audio 时间轴，循环播放整首 */
+  /** 提前 0.6 秒把音符排进 Web Audio 时间轴，整首播完即止 */
   private scheduleMusic(): void {
     const ctx = this.ctx;
     const bus = this.musicBus;
@@ -193,8 +199,14 @@ export class Ambience {
       }
       this.musicIdx++;
       if (this.musicIdx >= MUSIC_EVENTS.length) {
-        this.musicIdx = 0;
-        this.musicStart += TOTAL_BEATS * BEAT_SEC;
+        window.clearInterval(this.musicTimer);
+        this.musicTimer = 0;
+        const endAt = this.musicStart + TOTAL_BEATS * BEAT_SEC + 2.0;
+        this.endTimer = window.setTimeout(() => {
+          this.endTimer = 0;
+          if (this.started) void this.stop();
+        }, Math.max(0, (endAt - ctx.currentTime) * 1000));
+        break;
       }
     }
   }

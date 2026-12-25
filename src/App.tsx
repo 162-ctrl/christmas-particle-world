@@ -138,6 +138,12 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(
     () => new URLSearchParams(window.location.search).get('help') === '1',
   );
+  useEffect(() => {
+    ambience.onEnded = () => setSound(false);
+    return () => {
+      ambience.onEnded = null;
+    };
+  }, []);
 
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
