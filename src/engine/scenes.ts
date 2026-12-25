@@ -204,60 +204,95 @@ function pack(out: { p: number[]; c: number[]; s: number[]; z: number[] }): Deco
 
 function treeDecor(): DecorSet {
   const out = { p: [] as number[], c: [] as number[], s: [] as number[], z: [] as number[] };
-  // 参考视频里的树是"发光粒子云"锥形：冰白/淡蓝的闪烁星尘 + 暖金灯串 + 彩球，
-  // 不需要实心树身；这里用分层起伏的半径让轮廓像层层松枝，而不是光滑圆锥。
+  // 参考视频里的树是发光粒子锥：这里把粒子按 7 层"松枝裙"排布，
+  // 每层底部更宽更亮（雪霜枝尖），向上收窄、变暗（青蓝针叶），
+  // 层与层之间留出暗缝，再叠加彩球、暖金灯串和螺旋光带，形成清楚的层次。
+  const TIERS = 7;
   const Y0 = -3.72;
   const H = 7.95;
-  const R0 = 3.78;
+  const R0 = 3.85;
+  const tierH = H / TIERS;
 
-  const radiusAt = (t: number): number => {
-    const tier = 0.86 + 0.14 * Math.pow(Math.abs(Math.sin(t * Math.PI * 7.0 + 0.4)), 0.7);
-    return R0 * Math.pow(1 - t, 0.92) * tier;
-  };
+  // 1) 7 层松枝：每层是一圈向外下垂的锥形裙边
+  const PER_TIER = 2800;
+  for (let k = 0; k < TIERS; k++) {
+    const tBase = k / TIERS;
+    const yBase = Y0 + tBase * H;
+    const rBottom = R0 * Math.pow(1 - tBase * 0.92, 0.92);
+    const th = tierH * 1.26;
+    for (let i = 0; i < PER_TIER; i++) {
+      const v = Math.pow(Math.random(), 0.9); // 0 = 裙边底部，1 = 本层顶部
+      const a = Math.random() * TAU;
+      const rr = rBottom * (1 - 0.84 * v) * (0.96 + 0.06 * Math.sin(a * 12 + k * 1.7));
+      const skirt = Math.max(0, 1 - v / 0.36);
+      // 裙边向下垂一点，像松枝末梢
+      const y = yBase + v * th - 0.28 * skirt * skirt;
+      const x = Math.cos(a) * rr;
+      const z = Math.sin(a) * rr;
+      // 前后明暗：前面的亮、后面的暗，给锥体体积感
+      const facing = rr > 0.001 ? 0.58 + 0.42 * (z / rr * 0.5 + 0.5) : 0.8;
 
-  // 1) 主粒子云：冰白 / 淡蓝的闪烁星尘，外缘更密（先画出清晰的锥形轮廓）
-  const N = 18000;
-  for (let i = 0; i < N; i++) {
-    const t = Math.pow(Math.random(), 0.78);
-    const y = Y0 + t * H;
-    const maxR = radiusAt(t);
-    const a = Math.random() * TAU;
-    const outer = Math.random() < 0.7;
-    const r = maxR * (outer ? 0.82 + Math.random() * 0.2 : Math.random() * 0.85);
-    const pick = Math.random();
-    let cr = 0.82, cg = 0.92, cb = 1.0;
-    if (pick < 0.42) {
-      cr = 0.92; cg = 0.97; cb = 1.0;          // 冰白
-    } else if (pick < 0.72) {
-      cr = 0.5; cg = 0.78; cb = 1.0;            // 冰蓝
-    } else if (pick < 0.86) {
-      cr = 1.0; cg = 0.82; cb = 0.5;            // 暖金
-    } else if (pick < 0.95) {
-      cr = 1.0; cg = 0.68; cb = 0.76;           // 淡粉
-    } else {
-      cr = 0.42; cg = 0.95; cb = 0.72;          // 薄荷
+      if (v < 0.22 && Math.random() < 0.72) {
+        // 每层底部的雪霜枝尖：冰白高光
+        const b = (0.72 + 0.28 * Math.random()) * facing;
+        push(out, x, y, z, 0.85 * b, 0.95 * b, 1.0 * b,
+          1.4 + Math.random() * 1.7, Math.random());
+      } else {
+        const pick = Math.random();
+        let cr = 0.62, cg = 0.84, cb = 1.0;
+        if (pick < 0.45) {
+          cr = 0.82; cg = 0.92; cb = 1.0;       // 冰蓝白
+        } else if (pick < 0.72) {
+          cr = 0.5; cg = 0.78; cb = 1.0;         // 青蓝
+        } else if (pick < 0.86) {
+          cr = 0.38; cg = 0.92; cb = 0.72;       // 薄荷青
+        } else if (pick < 0.95) {
+          cr = 1.0; cg = 0.82; cb = 0.5;         // 暖金点缀
+        } else {
+          cr = 1.0; cg = 0.68; cb = 0.78;        // 淡粉
+        }
+        const s = (0.35 + 0.45 * v) * facing + 0.12;
+        push(out, x, y, z, cr * s, cg * s, cb * s,
+          0.85 + Math.random() * 1.2, Math.random());
+      }
     }
-    const s = 0.55 + Math.random() * 0.45;
-    const big = Math.random() < 0.06;
-    push(out, Math.cos(a) * r, y, Math.sin(a) * r,
-      cr * s, cg * s, cb * s,
-      big ? 2.4 + Math.random() * 2.0 : 0.9 + Math.random() * 1.5, Math.random());
+    // 每层裙边的亮点，像雪霜积在松枝上（帮助看出层级）
+    for (let i = 0; i < 220; i++) {
+      const a = Math.random() * TAU;
+      const rr = rBottom * (0.98 + Math.random() * 0.06);
+      const y = yBase - 0.26 + Math.random() * 0.14;
+      const b = 0.62 + Math.random() * 0.38;
+      push(out, Math.cos(a) * rr, y, Math.sin(a) * rr,
+        0.82 * b, 0.94 * b, 1.0 * b, 1.2 + Math.random() * 1.6, Math.random());
+    }
   }
 
-  // 2) 暖金灯串：绕着树身盘旋而下
+  // 2) 内部深色针叶：填充体积，让外缘亮点更突出
+  for (let i = 0; i < 2000; i++) {
+    const t = Math.pow(Math.random(), 0.8);
+    const y = Y0 + t * H;
+    const maxR = R0 * Math.pow(1 - t * 0.92, 0.92);
+    const a = Math.random() * TAU;
+    const r = maxR * Math.random() * 0.62;
+    const s = 0.26 + Math.random() * 0.26;
+    push(out, Math.cos(a) * r, y, Math.sin(a) * r,
+      0.18 * s, 0.52 * s, 0.62 * s, 0.8 + Math.random() * 1.0, Math.random());
+  }
+
+  // 3) 暖金灯串：绕着树身盘旋而下
   const LIGHTS = 1500;
   for (let i = 0; i < LIGHTS; i++) {
     const u = (i + 0.5) / LIGHTS;
     const t = u;
     const y = Y0 + 0.25 + t * (H - 0.55);
-    const R = radiusAt(t) * 1.03;
+    const R = R0 * Math.pow(1 - t * 0.92, 0.92) * 1.02;
     const a = u * TAU * 5.5 + 0.4;
     push(out, Math.cos(a) * R, y + (Math.random() - 0.5) * 0.12, Math.sin(a) * R,
       1.0, 0.74 + Math.random() * 0.18, 0.36 + Math.random() * 0.2,
       2.0 + Math.random() * 1.5, Math.random());
   }
 
-  // 3) 彩色挂饰球：点缀在树身中下部
+  // 4) 彩色挂饰球：点缀在树身中下部
   const ORNA = 420;
   const ornColors = [
     [1.0, 0.3, 0.36],
@@ -269,14 +304,14 @@ function treeDecor(): DecorSet {
   for (let i = 0; i < ORNA; i++) {
     const t = Math.pow(Math.random(), 0.8) * 0.9;
     const y = Y0 + 0.35 + t * (H - 0.8);
-    const R = radiusAt(t) * 1.04;
+    const R = R0 * Math.pow(1 - t * 0.92, 0.92) * 1.03;
     const a = Math.random() * TAU;
     const c = ornColors[(Math.random() * ornColors.length) | 0];
     push(out, Math.cos(a) * R, y, Math.sin(a) * R,
       c[0], c[1], c[2], 2.6 + Math.random() * 1.8, Math.random());
   }
 
-  // 4) 环绕树身的星尘彩屑：让画面像参考视频那样"闪"起来
+  // 5) 环绕树身的星尘彩屑
   const dustColors = [
     [0.82, 0.94, 1.0],
     [0.55, 0.8, 1.0],
@@ -292,7 +327,7 @@ function treeDecor(): DecorSet {
       c[0], c[1], c[2], 1.1 + Math.random() * 2.3, Math.random());
   }
 
-  // 5) 树顶星
+  // 6) 树顶星
   for (let i = 0; i < 300; i++) {
     const a = Math.random() * TAU;
     const rr = Math.pow(Math.random(), 0.6) * 0.62;
