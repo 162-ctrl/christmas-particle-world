@@ -782,8 +782,13 @@ export class ParticleWorld {
         s.photo.setFuse(0);
         s.photo.setFrame(1);
       } else {
-        euler.set(s.photo.pitch, s.photo.yaw, 0);
-        s.photo.object.quaternion.setFromEuler(euler);
+        if (this.sceneId === 'tree') {
+          // 树场景的照片是"漂浮小卡片"，始终正面朝向镜头，任何视角都能看清
+          s.photo.object.quaternion.copy(this.camera.quaternion);
+        } else {
+          euler.set(s.photo.pitch, s.photo.yaw, 0);
+          s.photo.object.quaternion.setFromEuler(euler);
+        }
         // 暗部始终大部分透明（否则照片会变成一块挡在形状前的暗卡）；
         // 融合滑杆只管"埋多深"，不再兼任透明度
         s.photo.setFuse(0.9);

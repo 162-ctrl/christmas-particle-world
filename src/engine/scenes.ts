@@ -71,17 +71,20 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
     case 'tree': {
       // 像参考视频那样：照片是漂浮在树周围的小卡片（不是贴在树身上），
       // 手/鼠标靠近会被推开，离开后自动归位。
-      const GA = 2.39996; // 黄金角，多张时自然错开
-      const shell = 6.6 + ((index * 2.7) % 2.2); // 半径 6.6~8.8
-      const angle = index * GA + 0.5;
-      const cy = 0.2 + ((index % 3) - 1) * 1.55;
-      const rr = shell * (0.86 + 0.14 * Math.cos(angle));
+      // 注意：照片卡片要摆在镜头这一侧的前弧上（z > 0），角度序列左右交错，
+      // 避免被粒子树挡住或侧对镜头变成一条细线。
+      const angles = [0.85, -0.85, 0.38, -0.38, 1.15, -1.15];
+      const angle = angles[index % angles.length] * (n <= 2 ? 0.9 : 0.96);
+      const x = Math.sin(angle) * 7.4;
+      const z = Math.cos(angle) * 3.2 + 1.2;
+      const cy = 0.1 + ((index % 3) - 1) * 1.75;
+      const yaw = Math.atan2(-x, 15.5 - z);
       return {
-        x: Math.sin(angle) * rr,
+        x,
         y: cy,
-        z: Math.cos(angle) * rr,
+        z,
         scale: n === 1 ? 0.44 : n <= 3 ? 0.36 : 0.3,
-        yaw: angle,
+        yaw,
         pitch: 0,
         curveR: 0,
       };
