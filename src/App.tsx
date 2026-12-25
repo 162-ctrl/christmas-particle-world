@@ -48,6 +48,18 @@ const BLESSINGS: Blessing[] = [
   { title: '好运常伴', text: '愿好运像星星一样，每晚都陪着你。' },
 ];
 
+const RISING_WISHES = [
+  '愿你被这个世界温柔以待',
+  '平安喜乐 万事胜意',
+  '星光不问赶路人',
+  '岁岁常欢愉 年年皆胜意',
+  '愿所求皆如愿',
+  '所有美好如约而至',
+  'Merry Christmas',
+  '愿你眼里有光 心中有爱',
+  '好运像星星一样常伴',
+];
+
 function makeId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -751,6 +763,23 @@ export default function App() {
         <i />
         <i />
       </div>
+
+      {introRunning && (
+        <div className="rising-wishes" aria-hidden="true">
+          {RISING_WISHES.map((w, i) => (
+            <span
+              key={i}
+              className="wish"
+              style={{
+                left: `${12 + ((i * 23) % 72)}%`,
+                animationDelay: `${7.6 + i * 0.6}s`,
+              }}
+            >
+              {w}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="danmaku-layer" aria-hidden="true">
         {danmakuList.map((d) => (

@@ -221,7 +221,7 @@ export function createIntroFx(): IntroFx {
   /* ---------------- 周围飘动的小雪花 ---------------- */
   type SmallSnow = { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; angle: number; radius: number; baseY: number; speed: number; phase: number; size: number };
   const smalls: SmallSnow[] = [];
-  const SMALL_COUNT = 44;
+  const SMALL_COUNT = 64;
   for (let i = 0; i < SMALL_COUNT; i++) {
     const mat = new THREE.SpriteMaterial({
       map: snowTex,
@@ -246,7 +246,7 @@ export function createIntroFx(): IntroFx {
   }
 
   /* ---------------- 雪花爆散粒子 ---------------- */
-  const BURST = 2000;
+  const BURST = 2600;
   const bPos = new Float32Array(BURST * 3);
   const bDir = new Float32Array(BURST * 3);
   const bSpeed = new Float32Array(BURST);

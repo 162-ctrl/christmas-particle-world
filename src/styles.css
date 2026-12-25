@@ -1285,3 +1285,44 @@ html.intro-running .danmaku-layer {
     font-size: 26px;
   }
 }
+
+/* 开场时随光带一起向上升起的祝福语句 */
+.rising-wishes {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wish {
+  position: absolute;
+  bottom: -30px;
+  white-space: nowrap;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 246, 222, 0.94);
+  text-shadow:
+    0 0 12px rgba(255, 214, 140, 0.85),
+    0 0 26px rgba(110, 175, 255, 0.55),
+    0 1px 8px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  animation: wish-rise 4.6s ease-out both;
+}
+
+@keyframes wish-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.86);
+  }
+  14% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-86vh) scale(1.06);
+  }
+}

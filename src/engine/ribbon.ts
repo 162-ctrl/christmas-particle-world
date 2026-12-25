@@ -47,9 +47,9 @@ const ribbonVert = /* glsl */ `
     // 开场：所有点先聚成一圈平躺的光环（在星星高度上）
     vec3 ring = vec3(cos(ang) * 2.05, 0.55, sin(ang) * 2.05);
 
-    // 逐点错开一点点，展开时像一道道被"拉开"的光丝
-    float delay = t * 0.55;
-    float k = clamp((uUnroll - delay) / 0.45, 0.0, 1.0);
+    // 从下往上逐层展开：底部的点先离开光环，顶部的点最后到位
+    float delay = t * 0.6;
+    float k = clamp((uUnroll - delay) / 0.4, 0.0, 1.0);
     k = k * k * (3.0 - 2.0 * k);
 
     vec3 p = mix(ring, helix, k);
@@ -59,12 +59,17 @@ const ribbonVert = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
 
-    float twinkle = 0.62 + 0.38 * sin(uTime * 2.4 + aSeed * 40.0);
-    vAlpha = uAlpha * twinkle * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.86, 1.0, t));
-    // 冰白/淡蓝的星环光带（参考 noel.js），向上渐暖白
-    vColor = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.97, 0.9), pow(t, 1.25));
+    // 一道明亮的"领头光"从下往上扫过，紧跟其后的点会先被点亮
+    float head = uUnroll - (t * 0.6 + 0.2);
+    float headGlow = exp(-pow(head * 6.0, 2.0));
+    float twinkle = 0.58 + 0.42 * sin(uTime * 2.4 + aSeed * 40.0);
+    vAlpha = uAlpha * (twinkle + headGlow * 0.9) * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.86, 1.0, t));
+    // 冰蓝 → 紫 → 暖金白的渐变色带，领头处最亮
+    vec3 col = mix(vec3(0.45, 0.78, 1.0), vec3(0.72, 0.5, 1.0), smoothstep(0.0, 0.55, t));
+    col = mix(col, vec3(1.0, 0.86, 0.55), smoothstep(0.5, 1.0, t));
+    vColor = mix(col, vec3(1.0, 0.98, 0.92), headGlow * 0.75);
 
-    gl_PointSize = clamp(aSize * uPixelRatio * 52.0 / max(1.0, -mv.z), 1.0, 7.0 * uPixelRatio);
+    gl_PointSize = clamp(aSize * uPixelRatio * (1.0 + headGlow * 0.9) * 52.0 / max(1.0, -mv.z), 1.0, 8.5 * uPixelRatio);
   }
 `;
 
@@ -86,7 +91,7 @@ export interface Ribbon {
   dispose: () => void;
 }
 
-export function createRibbon(count = 6000): Ribbon {
+export function createRibbon(count = 8000): Ribbon {
   const geo = new THREE.BufferGeometry();
   const tArr = new Float32Array(count);
   const seed = new Float32Array(count);
