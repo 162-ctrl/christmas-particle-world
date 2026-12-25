@@ -105,11 +105,11 @@ export function createBlindBoxes(): BlindBox[] {
   const GA = 2.39996;
   for (let i = 0; i < 6; i++) {
     const angle = i * GA + 1.8;
-    const shell = 7.3 + (i % 2) * 0.85;
+    const shell = 7.9 + (i % 2) * 0.85;
     const x = Math.sin(angle) * shell;
     const z = Math.cos(angle) * shell * 0.86;
     const y = -1.4 + ((i * 0.6180339) % 1) * 3.4;
-    const baseScale = 0.36 + (i % 3) * 0.035;
+    const baseScale = 0.3 + (i % 3) * 0.03;
     const mat = new THREE.SpriteMaterial({
       map: textures[i % textures.length],
       transparent: true,

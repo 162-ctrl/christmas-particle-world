@@ -30,10 +30,10 @@ const ribbonVert = /* glsl */ `
 
   const float TURNS = 5.0;
   const float TAU = 6.2831853;
-  const float Y_BOT = -3.45;
-  const float Y_TOP = 3.25;
-  const float R_BOT = 3.35;
-  const float R_TOP = 0.12;
+  const float Y_BOT = -3.75;
+  const float Y_TOP = 3.75;
+  const float R_BOT = 3.58;
+  const float R_TOP = 0.14;
 
   void main(){
     float t = aT;
