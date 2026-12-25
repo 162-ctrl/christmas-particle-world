@@ -104,7 +104,7 @@ export class ParticleWorld {
     });
     // 电影感色调映射：高光（树顶星、极光、彩灯）不再过曝成一片白，暗部层次更好
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -137,9 +137,9 @@ export class ParticleWorld {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      ParticleWorld.isMobile() ? 0.32 : 0.42,
-      0.58,
-      0.86,
+      ParticleWorld.isMobile() ? 0.22 : 0.3,
+      0.52,
+      1.0,
     );
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -957,7 +957,7 @@ export class ParticleWorld {
     this.slowRounds = 0;
     if (this.quality > 0) {
       this.quality--;
-      this.bloom.strength = this.quality === 1 ? 0.3 : 0.24;
+      this.bloom.strength = this.quality === 1 ? 0.22 : 0.16;
       this.onResize();
     }
   }

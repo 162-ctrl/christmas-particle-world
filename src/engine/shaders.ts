@@ -76,7 +76,7 @@ export const decorFrag = /* glsl */ `
     float core = exp(-d * d * 16.0);
     float halo = exp(-d * d * 3.2);
     float a = core * 1.15 + halo * 0.24;
-    gl_FragColor = vec4(vColor * (0.38 + 0.55 * core), a * vA * uFade);
+    gl_FragColor = vec4(vColor * (0.28 + 0.42 * core), a * vA * uFade);
   }
 `;
 
