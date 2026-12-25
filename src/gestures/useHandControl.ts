@@ -67,7 +67,7 @@ export interface HandControlOptions {
   source?: CameraSource;
 }
 
-const DEMO_IMAGE = '/hand-sample.jpg';
+const DEMO_IMAGE = `${import.meta.env.BASE_URL}hand-sample.jpg`;
 
 export function useHandControl(opts: HandControlOptions = {}): {
   status: HandStatus;

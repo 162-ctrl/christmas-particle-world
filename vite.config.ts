@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // 相对路径：既能部署在域名根目录，也能部署在 GitHub Pages 的 /<repo>/ 子路径下
+  base: './',
   server: {
     // 绑 0.0.0.0：同一 Wi-Fi 下的手机就能用"电脑局域网 IP:5175"打开
     host: '0.0.0.0',

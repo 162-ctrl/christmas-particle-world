@@ -109,8 +109,8 @@ export class HandTracker {
   }
 
   static async create(opts: HandTrackerOptions = {}): Promise<HandTracker> {
-    const wasmPath = opts.wasmPath ?? '/wasm';
-    const modelPath = opts.modelPath ?? '/models/hand_landmarker.task';
+    const wasmPath = opts.wasmPath ?? `${import.meta.env.BASE_URL}wasm`;
+    const modelPath = opts.modelPath ?? `${import.meta.env.BASE_URL}models/hand_landmarker.task`;
     const mode = opts.mode ?? 'VIDEO';
 
     const fileset = await FilesetResolver.forVisionTasks(wasmPath);
