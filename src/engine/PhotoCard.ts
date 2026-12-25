@@ -111,6 +111,12 @@ export class PhotoCard {
   private readonly dir: THREE.Vector3;
   private readonly spin: THREE.Vector3;
   private readonly sourceUrl?: string;
+  private readonly cord: THREE.Mesh;
+  private readonly ring: THREE.Mesh;
+  private readonly cordGeo: THREE.BufferGeometry;
+  private readonly cordMat: THREE.Material;
+  private readonly ringGeo: THREE.BufferGeometry;
+  private readonly ringMat: THREE.Material;
 
   constructor(texture: THREE.Texture, aspect: number, opts: PhotoCardOptions = {}) {
     const planeH = opts.planeHeight ?? PLANE_H;
@@ -152,6 +158,18 @@ export class PhotoCard {
 
     this.object = new THREE.Group();
     this.object.add(this.mesh);
+
+    // 挂在树上的金色挂绳与小环（在照片网格上方的局部空间里，随照片一起缩放/飞散）
+    this.cordGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6);
+    this.cordMat = new THREE.MeshBasicMaterial({ color: 0xe6c17a });
+    this.cord = new THREE.Mesh(this.cordGeo, this.cordMat);
+    this.cord.position.set(0, planeH * 0.5 + 0.75, 0);
+    this.mesh.add(this.cord);
+    this.ringGeo = new THREE.TorusGeometry(0.13, 0.03, 6, 14);
+    this.ringMat = new THREE.MeshBasicMaterial({ color: 0xe6c17a });
+    this.ring = new THREE.Mesh(this.ringGeo, this.ringMat);
+    this.ring.position.set(0, planeH * 0.5 + 1.5, 0);
+    this.mesh.add(this.ring);
 
     // 散开方向：每张照片各自一个方向，散开时不会叠成一坨
     const theta = Math.random() * Math.PI * 2;
@@ -256,6 +274,10 @@ export class PhotoCard {
 
   dispose(): void {
     this.mesh.geometry.dispose();
+    this.cordGeo.dispose();
+    this.cordMat.dispose();
+    this.ringGeo.dispose();
+    this.ringMat.dispose();
     const tex = this.material.uniforms.uMap.value as THREE.Texture | null;
     tex?.dispose();
     this.material.dispose();

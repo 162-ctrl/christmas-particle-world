@@ -73,7 +73,7 @@ export default function App() {
   const [booted, setBooted] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
   // 融合强度：0 = 照片贴在形状表面（清楚），1 = 沉进形状内部（更像图案的一部分）
-  const [embed, setEmbed] = useState(0.55);
+  const [embed, setEmbed] = useState(0);
   const [sound, setSound] = useState(false);
   const [showHelp, setShowHelp] = useState(
     () => new URLSearchParams(window.location.search).get('help') === '1',
@@ -88,7 +88,7 @@ export default function App() {
   // 左手上一帧的掌心 x：左右移动的差值用来转动场景
   const rotateRef = useRef<number | null>(null);
   const focusedRef = useRef<string | null>(null);
-  const embedRef = useRef(0.55);
+  const embedRef = useRef(0);
   const danmakuId = useRef(0);
   const [danmakuList, setDanmakuList] = useState<DanmakuItem[]>([]);
   const [danmakuText, setDanmakuText] = useState('');
