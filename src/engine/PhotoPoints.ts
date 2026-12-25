@@ -112,6 +112,10 @@ export class PhotoPoints {
   readonly count: number;
   readonly card: PhotoCard;
   readonly points: THREE.Points;
+  /** 原图模式的干净叠加层：不经过泛光/色调映射，保持清晰原样 */
+  readonly cleanMesh: THREE.Mesh;
+  private readonly cleanGeo: THREE.PlaneGeometry;
+  private readonly cleanMat: THREE.MeshBasicMaterial;
 
   yaw = 0;
   pitch = 0;
@@ -250,6 +254,21 @@ export class PhotoPoints {
     });
     this.object.add(this.card.object);
     this.object.add(this.points);
+
+    // 原图模式的独立网格：直接用原始贴图，无边缘淡出/星尘/融合/相框/卷曲/泛光
+    this.cleanGeo = new THREE.PlaneGeometry(this.planeWidth, PLANE_H);
+    this.cleanMat = new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 1,
+      depthTest: true,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    this.cleanMesh = new THREE.Mesh(this.cleanGeo, this.cleanMat);
+    this.cleanMesh.visible = false;
+    this.cleanMesh.frustumCulled = false;
   }
 
   get mix(): number {
@@ -273,7 +292,8 @@ export class PhotoPoints {
     this.style = v;
     const particle = v === 'particle';
     this.points.visible = particle;
-    this.card.object.visible = !particle;
+    // 原图由独立干净图层渲染，主场景里的 PhotoCard 两种模式都不显示
+    this.card.object.visible = false;
     this.material.uniforms.uHoleOn.value = 0;
     this.card.setHole(null);
   }
@@ -365,9 +385,8 @@ export class PhotoPoints {
       this.points.visible = true;
       this.material.uniforms.uHoleOn.value = 0;
     } else {
-      this.card.object.visible = true;
+      this.card.object.visible = false;
       this.points.visible = false;
-      this.card.setOpacity(this.opacityValue * Math.pow(Math.max(0, this.mixValue), 0.5));
       this.card.update(timeSec);
     }
   }
@@ -375,6 +394,8 @@ export class PhotoPoints {
   dispose(): void {
     this.points.geometry.dispose();
     this.material.dispose();
+    this.cleanGeo.dispose();
+    this.cleanMat.dispose();
     // 贴图、几何与 objectURL 由 PhotoCard 统一释放
     this.card.dispose();
   }

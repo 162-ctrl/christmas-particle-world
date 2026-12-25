@@ -77,6 +77,8 @@ export class ParticleWorld {
   /** 开场聚拢进度 0→1 */
   /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
   private stage = new THREE.Group();
+  /** 原图模式的干净图层：在泛光之后叠加渲染，避免照片被 bloom/色调映射虚化 */
+  private cleanScene = new THREE.Scene();
   private swayNx = 0;
   private swayNy = 0;
   /** 照片沉入形状内部的程度（0 = 表面，1 = 最里） */
@@ -329,6 +331,7 @@ export class ParticleWorld {
       const stillThere = want.has(slot.id) && want.get(slot.id) === slot.photo;
       if (!stillThere) {
         this.stage.remove(slot.photo.object);
+        this.cleanScene.remove(slot.photo.cleanMesh);
         slot.photo.dispose();
         this.slots = this.slots.filter((s) => s !== slot);
       }
@@ -337,6 +340,7 @@ export class ParticleWorld {
     for (const entry of entries) {
       if (this.slots.some((s) => s.id === entry.id && s.photo === entry.photo)) continue;
       this.stage.add(entry.photo.object);
+      this.cleanScene.add(entry.photo.cleanMesh);
       // 新照片从远处飘入并淡入，作为入场动画
       if (entry.photo.mix <= 0.001) entry.photo.animateMix(1, 1.6, easeInOutCubic);
       this.slots.push({
@@ -578,6 +582,7 @@ export class ParticleWorld {
     const prevBg = this.scene.background;
     this.scene.background = new THREE.Color(0x060a14);
     this.composer.render();
+    this.renderCleanPhotos();
     const canvas = this.renderer.domElement;
     const blob = await new Promise<Blob | null>((resolve) => {
       if (typeof canvas.toBlob !== 'function') {
@@ -929,6 +934,7 @@ export class ParticleWorld {
     }
     this.controls.update();
     this.composer.render();
+    this.renderCleanPhotos();
 
     if (this.fpsCb) {
       this.frames++;
@@ -942,6 +948,37 @@ export class ParticleWorld {
       }
     }
   };
+
+  /** 把「原图」照片在泛光后处理之后以清晰原样叠加到画布 */
+  private renderCleanPhotos(): void {
+    let any = false;
+    for (const s of this.slots) {
+      const c = s.photo.cleanMesh;
+      const show =
+        s.photo.photoStyle === 'original' &&
+        s.photo.object.visible &&
+        (s.photo.opacity > 0.005);
+      c.visible = show;
+      if (!show) continue;
+      any = true;
+      s.photo.card.object.updateWorldMatrix(true, true);
+      c.matrix.copy(s.photo.card.mesh.matrixWorld);
+      c.matrixAutoUpdate = false;
+      c.matrixWorldNeedsUpdate = false;
+      c.matrixWorld.copy(c.matrix);
+      const cm = c.material as THREE.MeshBasicMaterial;
+      cm.opacity = Math.min(1, Math.max(0, s.photo.opacity));
+      cm.transparent = cm.opacity < 0.999;
+      cm.depthWrite = true;
+    }
+    if (!any) return;
+    this.cleanScene.updateMatrixWorld();
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = false;
+    this.renderer.clearDepth();
+    this.renderer.render(this.cleanScene, this.camera);
+    this.renderer.autoClear = prevAutoClear;
+  }
 
   /**
    * 性能分级：软件渲染 / 低端集显上自动降分辨率与泛光强度，
@@ -1032,6 +1069,7 @@ export class ParticleWorld {
     }
     disposeBlindBoxes(this.blindBoxes);
     this.blindBoxes = [];
+    this.cleanScene.clear();
     for (const s of this.slots) s.photo.dispose();
     this.slots = [];
     this.composer.dispose();

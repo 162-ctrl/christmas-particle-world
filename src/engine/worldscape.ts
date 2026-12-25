@@ -285,15 +285,15 @@ const groundFrag = /* glsl */ `
   void main(){
     vec2 p = vWorld.xz;
     float t = uTime;
-    float r = length(vec2(p.x, p.z + 1.8));
+    float r = length(vec2(p.x, p.y + 1.8));
 
     // 冰面下方的缓慢波纹，被拉成横向的细长光丝
-    float wave = sin(p.z * 0.52 + sin(p.x * 0.3 + t * 0.22) * 1.4 + t * 0.5) * 0.5 + 0.5;
-    float wave2 = fbm(vec2(p.x * 0.16, p.z * 0.34 + t * 0.07));
+    float wave = sin(p.y * 0.52 + sin(p.x * 0.3 + t * 0.22) * 1.4 + t * 0.5) * 0.5 + 0.5;
+    float wave2 = fbm(vec2(p.x * 0.16, p.y * 0.34 + t * 0.07));
     float shimmer = smoothstep(0.52, 0.96, wave * 0.62 + wave2 * 0.48);
 
     // 远处映着极光的冷暖光带
-    float far = smoothstep(2.0, 46.0, -p.z);
+    float far = smoothstep(2.0, 46.0, -p.y);
     float band = sin(p.x * 0.2 + wave * 1.8 + t * 0.28) * 0.5 + 0.5;
     vec3 aur = mix(vec3(0.16, 0.56, 0.52), vec3(0.38, 0.28, 0.76), smoothstep(0.3, 0.82, band));
 
@@ -304,10 +304,10 @@ const groundFrag = /* glsl */ `
     // 树底映下来的蓝白光池 + 一圈暖金反光
     float glow = exp(-dot(p * vec2(0.52, 0.36), p * vec2(0.52, 0.36)) * 0.45);
     col += vec3(0.32, 0.58, 0.95) * glow * 0.55;
-    col += vec3(0.92, 0.68, 0.34) * exp(-length(vec2(p.x, p.z - 0.4)) * 0.55) * 0.10;
+    col += vec3(0.92, 0.68, 0.34) * exp(-length(vec2(p.x, p.y - 0.4)) * 0.55) * 0.10;
 
     // 树与极光在冰面上的竖向倒影光柱
-    float refl = exp(-abs(p.x) * 0.22) * smoothstep(-48.0, -4.0, p.z) * (0.45 + 0.55 * wave2);
+    float refl = exp(-abs(p.x) * 0.22) * smoothstep(-48.0, -4.0, p.y) * (0.45 + 0.55 * wave2);
     col += vec3(0.22, 0.42, 0.78) * refl * 0.55;
 
     // 以树为圆心的一圈圈冰面涟漪
@@ -321,11 +321,11 @@ const groundFrag = /* glsl */ `
     col += vec3(0.7, 0.86, 1.0) * sp * tw * 1.0;
 
     // 远处融入地平线夜色
-    float hz = smoothstep(40.0, 88.0, -p.z);
+    float hz = smoothstep(40.0, 88.0, -p.y);
     col = mix(col, uHorizon, hz * 0.92);
     // 远处一点点水汽亮线
-    col += vec3(0.08, 0.14, 0.22) * exp(-abs(p.z + 40.0) * 0.06) * 0.35;
-    col += vec3(0.12, 0.2, 0.32) * exp(-abs(p.z + 33.0) * 0.09) * 0.45;
+    col += vec3(0.08, 0.14, 0.22) * exp(-abs(p.y + 40.0) * 0.06) * 0.35;
+    col += vec3(0.12, 0.2, 0.32) * exp(-abs(p.y + 33.0) * 0.09) * 0.45;
 
     gl_FragColor = vec4(col, 1.0);
   }
