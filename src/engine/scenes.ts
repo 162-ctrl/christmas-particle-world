@@ -71,9 +71,9 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
     case 'tree': {
       // 照片自然地围绕圣诞树悬浮在三维空间里（前后左右都有分布，
       // 高度与半径错开），不再堆在树正面的一个平面上。
-      const GA = 2.39996;
-      const angle = index * GA + 0.45;
-      const shell = 7.6 + (index % 3) * 0.85;
+      const arc = Math.PI * 0.82;
+      const angle = -arc / 2 + ((index + 0.5) / n) * arc + 0.15;
+      const shell = 5.7 + (index % 3) * 0.7;
       const x = Math.sin(angle) * shell;
       const z = Math.cos(angle) * shell * 0.82;
       const y = -2.0 + ((index * 0.6180339) % 1) * 4.4;
