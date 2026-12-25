@@ -69,23 +69,20 @@ function slotRaw(scene: SceneId, index: number, count: number): SlotTransform {
 
   switch (scene) {
     case 'tree': {
-      // 照片不是绕着树漂，而是像挂饰一样挂在圣诞树上（正面朝镜头一侧）：
-      // 从树冠到树腰分层悬挂，左右交错，避开正中央的盲盒。
-      const angles = [-0.52, 0.58, -0.14, 0.26, -0.68, 0.76];
-      const angle = angles[index % angles.length];
-      const y = n === 1 ? 0.55 : 1.85 - (index / Math.max(1, n - 1)) * 3.7;
-      const t = Math.min(1, Math.max(0, (y + 3.6) / 7.2));
-      const tier = 0.86 + 0.14 * Math.sin(t * 24.0 + 1.2);
-      const coneR = 3.62 * (1 - t * 0.88) * tier;
-      const radius = coneR * 0.92;
-      const x = Math.sin(angle) * radius;
-      const z = Math.cos(angle) * radius + 0.16;
+      // 照片自然地围绕圣诞树悬浮在三维空间里（前后左右都有分布，
+      // 高度与半径错开），不再堆在树正面的一个平面上。
+      const GA = 2.39996;
+      const angle = index * GA + 0.45;
+      const shell = 6.9 + (index % 3) * 0.85;
+      const x = Math.sin(angle) * shell;
+      const z = Math.cos(angle) * shell * 0.88;
+      const y = -1.9 + ((index * 0.6180339) % 1) * 4.2;
       const yaw = Math.atan2(-x, 15.5 - z);
       return {
         x,
         y,
         z,
-        scale: n === 1 ? 0.34 : n <= 3 ? 0.24 : 0.18,
+        scale: n === 1 ? 0.4 : n <= 3 ? 0.32 : 0.26,
         yaw,
         pitch: 0,
         curveR: 0,

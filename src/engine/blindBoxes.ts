@@ -13,13 +13,13 @@ export interface BlindBox {
   sprite: THREE.Sprite;
   material: THREE.SpriteMaterial;
   baseY: number;
+  baseScale: number;
   phase: number;
   opened: boolean;
   pulse: number;
 }
 
 const SIZE = 256;
-const BOX_SCALE = 0.78;
 
 function drawBox(kind: number): HTMLCanvasElement {
   const cv = document.createElement('canvas');
@@ -32,8 +32,8 @@ function drawBox(kind: number): HTMLCanvasElement {
 
   // 柔和的金色光晕（半径必须小于画布一半，否则会被裁成灰方块）
   const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.44);
-  glow.addColorStop(0, 'rgba(255,210,130,0.42)');
-  glow.addColorStop(0.5, 'rgba(255,180,90,0.16)');
+  glow.addColorStop(0, 'rgba(255,210,130,0.26)');
+  glow.addColorStop(0.5, 'rgba(255,180,90,0.1)');
   glow.addColorStop(1, 'rgba(255,180,90,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, w);
@@ -85,24 +85,16 @@ function drawBox(kind: number): HTMLCanvasElement {
   ctx.lineWidth = w * 0.025;
   ctx.stroke();
   ctx.fillStyle = '#ffe6ad';
-  ctx.font = `bold ${Math.round(w * 0.3)}px Georgia, serif`;
+  ctx.font = `bold ${Math.round(w * 0.26)}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('?', cx, cy + w * 0.03);
   return cv;
 }
 
-/** 在圣诞树正面挂 6 只盲盒 */
+/** 像照片一样自然地围绕圣诞树悬浮 6 只盲盒（光晕减弱、尺寸偏小，不抢画面） */
 export function createBlindBoxes(): BlindBox[] {
   const out: BlindBox[] = [];
-  const spots = [
-    { y: 2.15, a: -0.5 },
-    { y: 1.4, a: 0.56 },
-    { y: 0.3, a: -0.66 },
-    { y: -0.6, a: 0.5 },
-    { y: -1.5, a: -0.38 },
-    { y: -2.35, a: 0.64 },
-  ];
   const textures: THREE.Texture[] = [];
   for (let k = 0; k < 4; k++) {
     const tex = new THREE.CanvasTexture(drawBox(k));
@@ -110,10 +102,14 @@ export function createBlindBoxes(): BlindBox[] {
     tex.needsUpdate = true;
     textures.push(tex);
   }
-  spots.forEach((s, i) => {
-    const t = (s.y + 3.6) / 7.2;
-    const tier = 0.86 + 0.14 * Math.sin(t * 24.0 + 1.2);
-    const radius = 3.62 * (1 - t * 0.88) * tier * 0.92;
+  const GA = 2.39996;
+  for (let i = 0; i < 6; i++) {
+    const angle = i * GA + 1.8;
+    const shell = 7.3 + (i % 2) * 0.85;
+    const x = Math.sin(angle) * shell;
+    const z = Math.cos(angle) * shell * 0.86;
+    const y = -1.4 + ((i * 0.6180339) % 1) * 3.4;
+    const baseScale = 0.36 + (i % 3) * 0.035;
     const mat = new THREE.SpriteMaterial({
       map: textures[i % textures.length],
       transparent: true,
@@ -121,10 +117,19 @@ export function createBlindBoxes(): BlindBox[] {
       blending: THREE.NormalBlending,
     });
     const sprite = new THREE.Sprite(mat);
-    sprite.position.set(Math.sin(s.a) * radius, s.y, Math.cos(s.a) * radius + 0.12);
-    sprite.scale.setScalar(BOX_SCALE);
-    out.push({ id: i, sprite, material: mat, baseY: s.y, phase: i * 1.31, opened: false, pulse: 0 });
-  });
+    sprite.position.set(x, y, z);
+    sprite.scale.setScalar(baseScale);
+    out.push({
+      id: i,
+      sprite,
+      material: mat,
+      baseY: y,
+      baseScale,
+      phase: i * 1.31,
+      opened: false,
+      pulse: 0,
+    });
+  }
   return out;
 }
 
@@ -133,9 +138,9 @@ export function updateBlindBoxes(boxes: BlindBox[], t: number, dt: number): void
   for (const b of boxes) {
     b.sprite.position.y = b.baseY + Math.sin(t * 1.1 + b.phase) * 0.08;
     b.pulse = Math.max(0, b.pulse - dt * 2.2);
-    const s = BOX_SCALE * (1 + b.pulse * 0.35) * (b.opened ? 1.08 : 1);
+    const s = b.baseScale * (1 + b.pulse * 0.35) * (b.opened ? 1.08 : 1);
     b.sprite.scale.setScalar(s);
-    b.material.opacity = 0.9 + 0.1 * Math.sin(t * 1.6 + b.phase);
+    b.material.opacity = 0.76 + 0.08 * Math.sin(t * 1.6 + b.phase);
   }
 }
 
