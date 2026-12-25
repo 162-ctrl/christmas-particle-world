@@ -89,25 +89,17 @@ function savePhotoNotes(notes: Record<string, string>): void {
   }
 }
 
-const STYLES_KEY = 'cpw.photo.styles.v1';
-function loadPhotoStyles(): Record<string, PhotoStyle> {
+const STYLE_KEY = 'cpw.photo.style.v1';
+function loadPhotoStyle(): PhotoStyle {
   try {
-    const raw = localStorage.getItem(STYLES_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: Record<string, PhotoStyle> = {};
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (v === 'original' || v === 'particle') out[k] = v;
-    }
-    return out;
+    return localStorage.getItem(STYLE_KEY) === 'particle' ? 'particle' : 'original';
   } catch {
-    return {};
+    return 'original';
   }
 }
-function savePhotoStyles(styles: Record<string, PhotoStyle>): void {
+function savePhotoStyle(style: PhotoStyle): void {
   try {
-    localStorage.setItem(STYLES_KEY, JSON.stringify(styles));
+    localStorage.setItem(STYLE_KEY, style);
   } catch {
     /* 隐私模式写不了就只在本轮生效 */
   }
@@ -120,10 +112,10 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<number>(0);
   const itemsRef = useRef<Item[]>([]);
-  const photoStylesRef = useRef<Record<string, PhotoStyle>>({});
+  const photoStyleRef = useRef<PhotoStyle>('original');
 
   const [items, setItems] = useState<Item[]>([]);
-  const [photoStyles, setPhotoStyles] = useState<Record<string, PhotoStyle>>(() => loadPhotoStyles());
+  const [photoStyle, setPhotoStyle] = useState<PhotoStyle>(() => loadPhotoStyle());
   const [focused, setFocused] = useState<string | null>(null);
   /** 顶部的日期/时间（像参考视频那样的"正在过节"氛围） */
   const [clock, setClock] = useState('');
@@ -167,7 +159,7 @@ export default function App() {
   const [photoNotes, setPhotoNotes] = useState<Record<string, string>>(() => loadPhotoNotes());
 
   itemsRef.current = items;
-  photoStylesRef.current = photoStyles;
+  photoStyleRef.current = photoStyle;
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -175,14 +167,12 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2200);
   }, []);
 
-  const togglePhotoStyle = useCallback((id: string) => {
-    const current = photoStylesRef.current[id] ?? 'original';
-    const next: PhotoStyle = current === 'particle' ? 'original' : 'particle';
-    const styles = { ...photoStylesRef.current, [id]: next };
-    photoStylesRef.current = styles;
-    setPhotoStyles(styles);
-    savePhotoStyles(styles);
-    photosRef.current.get(id)?.setStyle(next);
+  const togglePhotoStyle = useCallback(() => {
+    const next: PhotoStyle = photoStyleRef.current === 'particle' ? 'original' : 'particle';
+    photoStyleRef.current = next;
+    setPhotoStyle(next);
+    savePhotoStyle(next);
+    photosRef.current.forEach((p) => p.setStyle(next));
     flash(next === 'particle' ? '已切换为粒子画' : '已切换为原图');
   }, [flash]);
 
@@ -214,7 +204,7 @@ export default function App() {
         const budget = Math.round(Math.min(9000, Math.max(4500, 18000 / (existing + 1))));
         // objectURL 交给粒子照片自己管，等销毁时再撤销
         const photo = new PhotoPoints(img, aspect, { budget, sourceUrl: objUrl });
-        photo.setStyle(photoStylesRef.current[stored.id] ?? 'original');
+        photo.setStyle(photoStyleRef.current);
         photosRef.current.set(stored.id, photo);
         setItems((prev) => {
           const next = prev.some((i) => i.stored.id === stored.id)
@@ -1016,9 +1006,7 @@ export default function App() {
         </form>
         <div className="tray">
           {items.length === 0 && <span className="tray-empty">还没有照片</span>}
-          {items.map((it) => {
-            const style = photoStyles[it.stored.id] ?? 'original';
-            return (
+          {items.map((it) => (
             <div className="thumb-wrap" key={it.stored.id}>
               <button
                 className={`thumb${focused === it.stored.id ? ' active' : ''}`}
@@ -1034,16 +1022,8 @@ export default function App() {
               >
                 ✕
               </button>
-              <button
-                className="mode"
-                title={style === 'particle' ? '切换为原图' : '切换为粒子画'}
-                onClick={() => togglePhotoStyle(it.stored.id)}
-              >
-                {style === 'particle' ? '粒' : '原'}
-              </button>
             </div>
-            );
-          })}
+          ))}
         </div>
 
         <div className="controls">
@@ -1086,6 +1066,20 @@ export default function App() {
               <path d="M12 5V2m0 20v-3M5 12H2m20 0h-3" />
             </svg>
             重置视角
+          </button>
+          <button
+            className={photoStyle === 'particle' ? 'on' : ''}
+            title="切换全部照片为原图 / 粒子画"
+            onClick={togglePhotoStyle}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="8" cy="8" r="1.4" />
+              <circle cx="15" cy="7" r="1.2" />
+              <circle cx="12" cy="13" r="1.5" />
+              <circle cx="17" cy="15" r="1.2" />
+              <circle cx="7" cy="16" r="1.2" />
+            </svg>
+            照片：{photoStyle === 'particle' ? '粒子画' : '原图'}
           </button>
           <label className="embed" title="照片是贴在形状表面，还是沉进形状内部">
             <span>融合</span>
