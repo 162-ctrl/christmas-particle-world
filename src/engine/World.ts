@@ -567,7 +567,7 @@ export class ParticleWorld {
   }
 
   private makeStars(): { points: THREE.Points; mat: THREE.ShaderMaterial } {
-    const N = 1400;
+    const N = 2400;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const siz = new Float32Array(N);
@@ -610,7 +610,7 @@ export class ParticleWorld {
   }
 
   private makeSnow(): { points: THREE.Points; mat: THREE.ShaderMaterial } {
-    const N = 900;
+    const N = 1400;
     const pos = new Float32Array(N * 3);
     const seed = new Float32Array(N);
     const siz = new Float32Array(N);
@@ -681,7 +681,7 @@ export class ParticleWorld {
       m.uTime.value = now;
 
       // 开场结束后光带降到 0.62：留作圣诞树的"灯串"，但不压过照片
-      const settled = t > 6.0 ? 0.34 : 0.9;
+      const settled = t > 6.0 ? 0.5 : 0.9;
       if (!this.introOn) {
         m.uUnroll.value = 1;
         m.uAlpha.value = settled * (t > 6.0 ? 0.7 : 0.95);
@@ -802,7 +802,7 @@ export class ParticleWorld {
       }
     }
 
-    this.halo.material.opacity = 0.32 + 0.22 * (this.slots[0]?.photo.mix ?? 0);
+    this.halo.material.opacity = 0.42 + 0.24 * (this.slots[0]?.photo.mix ?? 0);
     const zoomTarget = this.camTarget ?? this.handZoom;
     if (zoomTarget !== null) {
       const dir = this.camera.position.clone().sub(this.controls.target);
