@@ -134,13 +134,14 @@ export function createBlindBoxes(): BlindBox[] {
 }
 
 /** 每帧：轻微上下浮动 + 被拆开时脉冲一下 */
-export function updateBlindBoxes(boxes: BlindBox[], t: number, dt: number): void {
+export function updateBlindBoxes(boxes: BlindBox[], t: number, dt: number, fade = 1): void {
   for (const b of boxes) {
     b.sprite.position.y = b.baseY + Math.sin(t * 1.1 + b.phase) * 0.08;
     b.pulse = Math.max(0, b.pulse - dt * 2.2);
     const s = b.baseScale * (1 + b.pulse * 0.35) * (b.opened ? 1.08 : 1);
     b.sprite.scale.setScalar(s);
-    b.material.opacity = 0.76 + 0.08 * Math.sin(t * 1.6 + b.phase);
+    b.material.opacity = (0.76 + 0.08 * Math.sin(t * 1.6 + b.phase)) * fade;
+    b.sprite.visible = fade > 0.01;
   }
 }
 

@@ -10,6 +10,7 @@ import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 import { createProps, updateProps, type PropSprite } from './props';
 import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
 import { createRibbon, starTexture, type Ribbon } from './ribbon';
+import { createIntroFx, type IntroFx } from './introFx';
 import { createBlindBoxes, disposeBlindBoxes, updateBlindBoxes, type BlindBox } from './blindBoxes';
 
 export interface SlotEntry {
@@ -63,6 +64,7 @@ export class ParticleWorld {
   private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
   /** 开场用的光环螺旋 + 星星 */
   private ribbon: Ribbon | null = null;
+  private introFx: IntroFx | null = null;
   private star: THREE.Sprite | null = null;
   /** 开场计时（秒，从第一帧算起） */
   private introT = 0;
@@ -192,9 +194,15 @@ export class ParticleWorld {
     if (id === 'tree') {
       this.props = createProps(ParticleWorld.isMobile() ? 18 : 32);
       for (const p of this.props) this.stage.add(p.sprite);
+      this.propsFade = this.introOn ? 0 : 1;
     }
 
-    // 开场：光环螺旋 + 星星（只有圣诞树场景）
+    // 开场特效：雪花 + 冰面涟漪 + 光环螺旋 + 星星（只有圣诞树场景）
+    if (this.introFx) {
+      this.stage.remove(this.introFx.group);
+      this.introFx.dispose();
+      this.introFx = null;
+    }
     if (this.ribbon) {
       this.stage.remove(this.ribbon.points);
       this.ribbon.dispose();
@@ -225,6 +233,9 @@ export class ParticleWorld {
       this.stage.add(star);
       this.star = star;
       this.introT = 0;
+
+      this.introFx = createIntroFx();
+      this.stage.add(this.introFx.group);
     }
 
     // 远景：极光光帘 + 雪山剪影（只有圣诞树场景需要）
@@ -258,7 +269,7 @@ export class ParticleWorld {
         uTime: { value: 0 },
         uPixelRatio: { value: this.renderer.getPixelRatio() },
         // 聚焦单张照片时淡出装饰粒子，让照片本身成为主体
-        uFade: { value: 1 },
+        uFade: { value: id === 'tree' && this.introOn ? 0 : 1 },
         uPointer: { value: new THREE.Vector3(999, 999, 999) },
         uPointerOn: { value: 0 },
         uPush: { value: 0.95 },
@@ -716,60 +727,73 @@ export class ParticleWorld {
     this.snowMat.uniforms.uTime.value = now;
     if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
 
-    /* ---------------- 开场：星 → 光环 → 螺旋成树 → 星升顶 ---------------- */
+    /* ---------------- 开场：雪花 → 涟漪 → 光圈螺旋成树 → 星升顶 ---------------- */
+    if (this.ribbon) this.introT += dt;
+    const introT = this.introT;
+    const introVis = this.ribbon && this.introOn
+      ? Math.min(1, Math.max(0, (introT - 4.2) / 1.2))
+      : 1;
+    if (this.introFx) this.introFx.update(introT, this.introOn);
+
     if (this.ribbon) {
-      this.introT += dt;
-      const t = this.introT;
+      const t = introT;
       const m = this.ribbon.mat.uniforms;
       m.uTime.value = now;
 
-      // 开场结束后光带降到 0.62：留作圣诞树的"灯串"，但不压过照片
-      const settled = t > 6.0 ? 0.78 : 1.0;
+      // 开场结束后保留暖金光带当灯串，亮度收一点不压过照片
+      const settled = t > 6.8 ? 0.78 : 1.0;
       if (!this.introOn) {
         m.uUnroll.value = 1;
-        m.uAlpha.value = settled * (t > 6.0 ? 0.7 : 0.95);
+        m.uAlpha.value = 0.72;
       } else {
-        // 0.6s 起展开，3.6s 完全成形
-        const un = Math.min(1, Math.max(0, (t - 0.6) / 3.0));
+        // 雪花先亮 1.9s，然后 1.9s~4.9s 展开成螺旋成树
+        const un = Math.min(1, Math.max(0, (t - 1.9) / 3.0));
         m.uUnroll.value = un * un * (3 - 2 * un);
-        m.uAlpha.value = Math.min(1, Math.max(0, (t - 0.5) / 0.9)) * settled;
+        m.uAlpha.value = Math.min(1, Math.max(0, (t - 1.6) / 0.9)) * settled;
       }
-      // 成形后光带继续缓慢自转（视频里树腰的光带一直在转）
+      // 成形后光带继续缓慢自转
       m.uSpin.value = t * 0.12;
 
       if (this.star) {
-        const appear = Math.min(1, t / 0.7);
-        const rise = Math.min(1, Math.max(0, (t - 0.9) / 1.9));
+        const appear = Math.min(1, Math.max(0, (t - 1.4) / 0.8));
+        const rise = Math.min(1, Math.max(0, (t - 2.2) / 2.4));
         const ease = rise * rise * (3 - 2 * rise);
         this.star.position.y = 0.55 + (4.7 - 0.55) * ease;
         const pulse = 1 + 0.08 * Math.sin(t * 3.4);
         this.star.scale.setScalar((1.7 + 0.7 * (1 - ease)) * appear * pulse);
         this.star.material.opacity = appear;
       }
-
-      // 装饰粒子随光环展开一起"凝聚"出来
-      if (this.decor && this.introT < 6) {
-        const u = this.decor.mat.uniforms.uFade;
-        const want = this.introOn
-          ? Math.min(1, Math.max(0, (m.uUnroll.value - 0.35) / 0.6))
-          : 1;
-        u.value += (want - u.value) * Math.min(1, dt * 3.0);
-      }
     }
 
     if (this.decor) {
       this.decor.mat.uniforms.uTime.value = now;
-      // 聚焦单张时装饰粒子淡到 0.15，照片本身成为主角
-      const fadeTarget = this.focusedId ? 0.15 : 1;
+      // 聚焦单张时装饰粒子淡到 0.15，照片本身成为主角；
+      // 开场时先藏起来，等光环螺旋展开再一起凝聚出来
+      let fadeTarget = this.focusedId ? 0.15 : 1;
+      if (this.ribbon && this.introOn && introT < 6.2) {
+        const un = Math.min(1, Math.max(0, (introT - 1.9) / 3.0));
+        fadeTarget = Math.min(1, Math.max(0, (un - 0.22) / 0.62));
+      }
       const u = this.decor.mat.uniforms.uFade;
-      u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.2);
+      if (this.ribbon && this.introOn && introT < 2.0) {
+        u.value = 0;
+      } else {
+        u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.0);
+      }
     }
     if (this.props.length) {
-      const fadeTarget = this.focusedId ? 0.35 : 1;
-      this.propsFade += (fadeTarget - this.propsFade) * Math.min(1, dt * 3.2);
+      let fadeTarget = this.focusedId ? 0.35 : 1;
+      if (this.ribbon && this.introOn && introT < 5.4) {
+        fadeTarget *= Math.min(1, Math.max(0, (introT - 2.6) / 2.2));
+      }
+      if (this.ribbon && this.introOn && introT < 2.4) {
+        this.propsFade = 0;
+      } else {
+        this.propsFade += (fadeTarget - this.propsFade) * Math.min(1, dt * 3.2);
+      }
       updateProps(this.props, now, this.propsFade);
     }
-    if (this.blindBoxes.length) updateBlindBoxes(this.blindBoxes, now, dt);
+    if (this.blindBoxes.length) updateBlindBoxes(this.blindBoxes, now, dt, introVis);
 
     // 手势轻推：整层（装饰粒子 + 照片）一起偏转，形状不变
     const swayK = Math.min(1, dt * 3.2);
@@ -813,7 +837,7 @@ export class ParticleWorld {
       s.pos.lerp(s.targetPos, k);
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
-      s.photo.setOpacity(op);
+      s.photo.setOpacity(op * introVis);
       s.photo.yaw += (s.targetYaw - s.photo.yaw) * k;
       s.photo.pitch += (s.targetPitch - s.photo.pitch) * k;
       s.photo.curveR += (s.targetCurveR - s.photo.curveR) * k;
@@ -936,6 +960,10 @@ export class ParticleWorld {
       this.decor.points.geometry.dispose();
       this.decor.mat.dispose();
       this.decor = null;
+    }
+    if (this.introFx) {
+      this.introFx.dispose();
+      this.introFx = null;
     }
     disposeBlindBoxes(this.blindBoxes);
     this.blindBoxes = [];

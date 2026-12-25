@@ -235,6 +235,7 @@ export function updateProps(props: PropSprite[], t: number, fade: number): void 
   for (const p of props) {
     p.sprite.position.y = p.baseY + Math.sin(t * 0.55 + p.phase) * 0.14;
     p.sprite.material.rotation += p.spin * 0.004;
-    p.sprite.material.opacity = 0.3 + 0.7 * fade;
+    p.sprite.material.opacity = Math.max(0, Math.min(1, fade));
+    p.sprite.visible = fade > 0.01;
   }
 }
