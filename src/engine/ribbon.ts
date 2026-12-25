@@ -61,8 +61,8 @@ const ribbonVert = /* glsl */ `
 
     float twinkle = 0.62 + 0.38 * sin(uTime * 2.4 + aSeed * 40.0);
     vAlpha = uAlpha * twinkle * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.86, 1.0, t));
-    // 参考视频里的光带是暖金色，向上渐白
-    vColor = mix(vec3(1.0, 0.78, 0.38), vec3(1.0, 0.96, 0.84), pow(t, 1.25));
+    // 冰白/淡蓝的星环光带（参考 noel.js），向上渐暖白
+    vColor = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.97, 0.9), pow(t, 1.25));
 
     gl_PointSize = clamp(aSize * uPixelRatio * 52.0 / max(1.0, -mv.z), 1.0, 7.0 * uPixelRatio);
   }

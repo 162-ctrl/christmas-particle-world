@@ -1169,3 +1169,189 @@ html:not(.entered) .focus-exit {
     letter-spacing: 0.14em;
   }
 }
+
+/* 开场播放期间只保留画面与代码，操作 UI 等成树后再出现 */
+html.intro-running .brand,
+html.intro-running .dock,
+html.intro-running #hud,
+html.intro-running #hint,
+html.intro-running .empty-hint,
+html.intro-running .focus-exit,
+html.intro-running .danmaku-layer {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.noel-code {
+  position: fixed;
+  left: 36px;
+  top: 168px;
+  z-index: 5;
+  max-width: 260px;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: rgba(206, 224, 255, 0.72);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  animation: code-fade-in 0.8s ease-out both;
+}
+
+@keyframes code-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.noel-file {
+  margin-bottom: 6px;
+  color: rgba(240, 226, 200, 0.6);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.noel-lines {
+  border-left: 1px solid rgba(150, 185, 240, 0.25);
+  padding-left: 10px;
+}
+
+.noel-line {
+  white-space: nowrap;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  animation: noel-type 0.45s steps(22) both;
+}
+
+@keyframes noel-type {
+  from {
+    opacity: 1;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.noel-num {
+  display: inline-block;
+  width: 22px;
+  color: rgba(140, 170, 220, 0.45);
+  user-select: none;
+}
+
+.noel-code.show .noel-line {
+  animation: none;
+  opacity: 0.72;
+  clip-path: none;
+}
+
+.merry-script {
+  position: fixed;
+  right: 44px;
+  bottom: 34%;
+  z-index: 4;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: clamp(28px, 3.4vw, 46px);
+  text-align: right;
+  color: rgba(255, 246, 228, 0.92);
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.9), 0 0 26px rgba(190, 215, 255, 0.35);
+  pointer-events: none;
+  animation: merry-in 1.6s ease-out both;
+}
+
+@keyframes merry-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 划过天空的流星 */
+.shooting-stars {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shooting-stars i {
+  position: absolute;
+  width: 150px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 247, 228, 0.95), rgba(180, 210, 255, 0.25), transparent);
+  filter: drop-shadow(0 0 6px rgba(200, 225, 255, 0.85));
+  transform: rotate(-28deg) translateX(-30vw);
+  opacity: 0;
+  animation: shooting 9s linear infinite;
+}
+
+.shooting-stars i:nth-child(1) {
+  top: 14%;
+  left: 72%;
+  animation-delay: 1.2s;
+}
+
+.shooting-stars i:nth-child(2) {
+  top: 28%;
+  left: 38%;
+  width: 110px;
+  animation-delay: 4.6s;
+  animation-duration: 11s;
+}
+
+.shooting-stars i:nth-child(3) {
+  top: 8%;
+  left: 55%;
+  width: 130px;
+  animation-delay: 7.2s;
+  animation-duration: 12s;
+}
+
+.shooting-stars i:nth-child(4) {
+  top: 36%;
+  left: 86%;
+  width: 95px;
+  animation-delay: 2.8s;
+  animation-duration: 10s;
+}
+
+@keyframes shooting {
+  0% {
+    opacity: 0;
+    transform: rotate(-28deg) translateX(-30vw);
+  }
+  2% {
+    opacity: 1;
+  }
+  9% {
+    opacity: 0;
+    transform: rotate(-28deg) translateX(-70vw);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-28deg) translateX(-70vw);
+  }
+}
+
+@media (max-width: 720px) {
+  .noel-code {
+    left: 14px;
+    top: 120px;
+    font-size: 9.5px;
+    transform: scale(0.9);
+    transform-origin: left top;
+  }
+  .merry-script {
+    right: 16px;
+    bottom: 28%;
+    font-size: 26px;
+  }
+}

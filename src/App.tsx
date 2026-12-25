@@ -48,6 +48,20 @@ const BLESSINGS: Blessing[] = [
   { title: '好运常伴', text: '愿好运像星星一样，每晚都陪着你。' },
 ];
 
+const NOEL_LINES = [
+  '// Aurora on ice',
+  'const tree = new Pine();',
+  'const light = IceSpark();',
+  'await light.traceLove();',
+  'const dust = light.burst();',
+  'dust.unfold(aurora);',
+  'tree.gather(dust);',
+  'await tree.weave();',
+  'tree.tip = star(dust);',
+  'sky.bloom(tree.tip);',
+  'write("Merry Christmas");',
+];
+
 function makeId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -76,6 +90,7 @@ export default function App() {
     [],
   );
   const [entered, setEntered] = useState(() => !introEnabled);
+  const [introRunning, setIntroRunning] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
   // 融合强度：0 = 照片贴在形状表面（清楚），1 = 沉进形状内部（更像图案的一部分）
   const [embed, setEmbed] = useState(0);
@@ -245,6 +260,20 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('entered', entered);
   }, [entered]);
+
+  useEffect(() => {
+    if (!entered || !introEnabled) {
+      setIntroRunning(false);
+      return;
+    }
+    setIntroRunning(true);
+    const t = window.setTimeout(() => setIntroRunning(false), 16500);
+    return () => window.clearTimeout(t);
+  }, [entered, introEnabled]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('intro-running', introRunning);
+  }, [introRunning]);
 
   const enterScene = useCallback(() => {
     worldRef.current?.startIntro();
@@ -730,6 +759,27 @@ export default function App() {
       <div className="vignette" />
       <div className="grain" />
 
+      <div className="shooting-stars" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+
+      {entered && (
+        <div className={`noel-code${introEnabled ? '' : ' show'}`} aria-hidden="true">
+          <div className="noel-file">noel.js</div>
+          <div className="noel-lines">
+            {NOEL_LINES.map((line, i) => (
+              <div className="noel-line" key={i} style={{ animationDelay: `${0.5 + i * 0.85}s` }}>
+                <span className="noel-num">{String(i + 1).padStart(2, ' ')}</span>
+                {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="danmaku-layer" aria-hidden="true">
         {danmakuList.map((d) => (
           <span
@@ -831,6 +881,12 @@ export default function App() {
           </svg>
           退出聚焦
         </button>
+      )}
+
+      {entered && !introRunning && (
+        <div className="merry-script" aria-hidden="true">
+          Merry Christmas
+        </div>
       )}
 
       <div id="hint">

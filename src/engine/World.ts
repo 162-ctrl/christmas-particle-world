@@ -11,6 +11,7 @@ import { createProps, updateProps, type PropSprite } from './props';
 import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
 import { createRibbon, starTexture, type Ribbon } from './ribbon';
 import { createIntroFx, type IntroFx } from './introFx';
+import { createFireworks, type Fireworks } from './fireworks';
 import { createBlindBoxes, disposeBlindBoxes, updateBlindBoxes, type BlindBox } from './blindBoxes';
 
 export interface SlotEntry {
@@ -65,6 +66,7 @@ export class ParticleWorld {
   /** 开场用的光环螺旋 + 星星 */
   private ribbon: Ribbon | null = null;
   private introFx: IntroFx | null = null;
+  private fireworks: Fireworks | null = null;
   private star: THREE.Sprite | null = null;
   /** 开场计时（秒，从第一帧算起） */
   private introT = 0;
@@ -254,12 +256,20 @@ export class ParticleWorld {
       this.stage.remove(this.worldscape.mountains.group);
       this.worldscape = null;
     }
+    if (this.fireworks) {
+      this.stage.remove(this.fireworks.group);
+      this.fireworks.dispose();
+      this.fireworks = null;
+    }
     if (id === 'tree') {
       const aurora = createAurora();
       const mountains = createMountains();
       this.stage.add(mountains.group);
       this.stage.add(aurora.group);
       this.worldscape = { aurora, mountains };
+
+      this.fireworks = createFireworks();
+      this.stage.add(this.fireworks.group);
     }
 
     if (this.decor) {
@@ -737,6 +747,7 @@ export class ParticleWorld {
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
     if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
+    if (this.fireworks) this.fireworks.update(now, this.renderer.getPixelRatio());
 
     /* ---------------- 开场：雪花 → 涟漪 → 光圈螺旋成树 → 星升顶 ---------------- */
     if (this.ribbon && this.introOn) this.introT += dt;
@@ -979,6 +990,10 @@ export class ParticleWorld {
     if (this.introFx) {
       this.introFx.dispose();
       this.introFx = null;
+    }
+    if (this.fireworks) {
+      this.fireworks.dispose();
+      this.fireworks = null;
     }
     disposeBlindBoxes(this.blindBoxes);
     this.blindBoxes = [];
