@@ -36,6 +36,7 @@ export const decorVert = /* glsl */ `
   uniform vec3 uPointer;
   uniform float uPointerOn;
   uniform float uPush;
+  uniform float uBuild;
   attribute vec3 aColor;
   attribute float aSize;
   attribute float aRand;
@@ -44,6 +45,10 @@ export const decorVert = /* glsl */ `
   void main(){
     vColor = aColor;
     vA = 0.74 + 0.26 * sin(uTime * 1.6 + aRand * 36.0);
+    // 开场时粒子从树冠往下逐层"生长"出来（uBuild 0→1），不会藏在底部 UI 后面
+    float cutY = 4.8 - uBuild * 10.6;
+    float reveal = smoothstep(cutY - 0.7, cutY + 0.7, position.y);
+    vA *= reveal;
     vec3 p = position;
     // 指针/手靠近：装饰粒子被推开，离开后弹回原位（形状不变）
     if (uPointerOn > 0.5) {

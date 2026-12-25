@@ -283,6 +283,7 @@ export class ParticleWorld {
         uPointer: { value: new THREE.Vector3(999, 999, 999) },
         uPointerOn: { value: 0 },
         uPush: { value: 0.95 },
+        uBuild: { value: 1 },
       },
       vertexShader: decorVert,
       fragmentShader: decorFrag,
@@ -741,8 +742,10 @@ export class ParticleWorld {
     if (this.ribbon && this.introOn) this.introT += dt;
     const introT = this.introT;
     const introVis = this.ribbon && this.introOn
-      ? Math.min(1, Math.max(0, (introT - 4.2) / 1.2))
+      ? Math.min(1, Math.max(0, (introT - 13.8) / 1.6))
       : 1;
+    const buildK = Math.min(1, Math.max(0, (introT - 11.0) / 3.6));
+    const introBuild = this.ribbon && this.introOn ? buildK * buildK * (3 - 2 * buildK) : 1;
     if (this.introFx) this.introFx.update(introT, this.introOn);
 
     if (this.ribbon) {
@@ -751,15 +754,15 @@ export class ParticleWorld {
       m.uTime.value = now;
 
       // 开场结束后保留暖金光带当灯串，亮度收一点不压过照片
-      const settled = t > 6.8 ? 0.78 : 1.0;
+      const settled = t > 15.8 ? 0.78 : 1.0;
       if (!this.introOn) {
         m.uUnroll.value = 1;
         m.uAlpha.value = 0.72;
       } else {
-        // 雪花先亮 1.9s，然后 1.9s~4.9s 展开成螺旋成树
-        const un = Math.min(1, Math.max(0, (t - 1.9) / 3.0));
+        // 雪花绽放/爆散/涟漪之后，9.0~12.4s 暖金光带螺旋成树
+        const un = Math.min(1, Math.max(0, (t - 9.0) / 3.4));
         m.uUnroll.value = un * un * (3 - 2 * un);
-        m.uAlpha.value = Math.min(1, Math.max(0, (t - 1.6) / 0.9)) * settled;
+        m.uAlpha.value = Math.min(1, Math.max(0, (t - 8.6) / 0.9)) * settled;
       }
       // 成形后光带继续缓慢自转
       m.uSpin.value = t * 0.12;
@@ -771,8 +774,8 @@ export class ParticleWorld {
           this.star.scale.setScalar(2.4);
           this.star.material.opacity = 1;
         } else {
-          const appear = Math.min(1, Math.max(0, (t - 1.4) / 0.8));
-          const rise = Math.min(1, Math.max(0, (t - 2.2) / 2.4));
+          const appear = Math.min(1, Math.max(0, (t - 10.8) / 0.9));
+          const rise = Math.min(1, Math.max(0, (t - 11.4) / 2.4));
           const ease = rise * rise * (3 - 2 * rise);
           this.star.position.y = 0.55 + (4.7 - 0.55) * ease;
           const pulse = 1 + 0.08 * Math.sin(t * 3.4);
@@ -784,27 +787,20 @@ export class ParticleWorld {
 
     if (this.decor) {
       this.decor.mat.uniforms.uTime.value = now;
+      this.decor.mat.uniforms.uBuild.value = introBuild;
       // 聚焦单张时装饰粒子淡到 0.15，照片本身成为主角；
-      // 开场时先藏起来，等光环螺旋展开再一起凝聚出来
-      let fadeTarget = this.focusedId ? 0.15 : 1;
-      if (this.ribbon && this.introOn && introT < 6.2) {
-        const un = Math.min(1, Math.max(0, (introT - 1.9) / 3.0));
-        fadeTarget = Math.min(1, Math.max(0, (un - 0.22) / 0.62));
-      }
+      // 开场时由 uBuild 从树底往上逐层生长出来
+      const fadeTarget = this.focusedId ? 0.15 : 1;
       const u = this.decor.mat.uniforms.uFade;
-      if (this.ribbon && this.introOn && introT < 2.0) {
-        u.value = 0;
-      } else {
-        u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.0);
-      }
-      this.decor.points.visible = u.value > 0.005;
+      u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.0);
+      this.decor.points.visible = introBuild > 0.005 && u.value > 0.005;
     }
     if (this.props.length) {
       let fadeTarget = this.focusedId ? 0.35 : 1;
-      if (this.ribbon && this.introOn && introT < 5.4) {
-        fadeTarget *= Math.min(1, Math.max(0, (introT - 2.6) / 2.2));
+      if (this.ribbon && this.introOn && introT < 14.2) {
+        fadeTarget *= Math.min(1, Math.max(0, (introT - 12.4) / 1.8));
       }
-      if (this.ribbon && this.introOn && introT < 2.4) {
+      if (this.ribbon && this.introOn && introT < 12.4) {
         this.propsFade = 0;
       } else {
         this.propsFade += (fadeTarget - this.propsFade) * Math.min(1, dt * 3.2);
