@@ -8,7 +8,7 @@ import { PhotoPoints, easeInOutCubic, easeOutExpo, PLANE_H } from './PhotoPoints
 import { starVert, starFrag, snowVert, snowFrag, decorVert, decorFrag } from './shaders';
 import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 import { createProps, updateProps, type PropSprite } from './props';
-import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
+import { createAurora, createGround, createMountains, type Aurora, type Ground, type Mountains } from './worldscape';
 import { createRibbon, starTexture, type Ribbon } from './ribbon';
 import { createIntroFx, type IntroFx } from './introFx';
 import { createFireworks, type Fireworks } from './fireworks';
@@ -62,7 +62,7 @@ export class ParticleWorld {
   private props: PropSprite[] = [];
   private propsFade = 1;
   private blindBoxes: BlindBox[] = [];
-  private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
+  private worldscape: { aurora: Aurora; mountains: Mountains; ground: Ground } | null = null;
   /** 开场用的光环螺旋 + 星星 */
   private ribbon: Ribbon | null = null;
   private introFx: IntroFx | null = null;
@@ -137,8 +137,8 @@ export class ParticleWorld {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      ParticleWorld.isMobile() ? 0.34 : 0.46,
-      0.62,
+      ParticleWorld.isMobile() ? 0.32 : 0.42,
+      0.58,
       0.86,
     );
     this.composer.addPass(this.bloom);
@@ -254,6 +254,18 @@ export class ParticleWorld {
     if (this.worldscape) {
       this.stage.remove(this.worldscape.aurora.group);
       this.stage.remove(this.worldscape.mountains.group);
+      this.stage.remove(this.worldscape.ground.mesh);
+      const disposeGroup = (g: THREE.Group) => {
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          m.geometry?.dispose();
+          if (m.material) (m.material as THREE.Material).dispose();
+        });
+      };
+      disposeGroup(this.worldscape.aurora.group);
+      disposeGroup(this.worldscape.mountains.group);
+      this.worldscape.ground.mesh.geometry.dispose();
+      (this.worldscape.ground.mesh.material as THREE.Material).dispose();
       this.worldscape = null;
     }
     if (this.fireworks) {
@@ -264,9 +276,11 @@ export class ParticleWorld {
     if (id === 'tree') {
       const aurora = createAurora();
       const mountains = createMountains();
+      const ground = createGround();
+      this.stage.add(ground.mesh);
       this.stage.add(mountains.group);
       this.stage.add(aurora.group);
-      this.worldscape = { aurora, mountains };
+      this.worldscape = { aurora, mountains, ground };
 
       this.fireworks = createFireworks();
       this.stage.add(this.fireworks.group);
@@ -716,7 +730,7 @@ export class ParticleWorld {
   /* ------------------------------ 生命周期 -------------------------- */
   private targetPixelRatio(): number {
     const dpr = window.devicePixelRatio || 1;
-    const cap = ParticleWorld.isMobile() ? 1.5 : 1.75;
+    const cap = ParticleWorld.isMobile() ? 1.5 : 2;
     if (this.quality >= 2) return Math.min(dpr, cap);
     if (this.quality === 1) return Math.min(dpr, Math.min(cap, 1.5));
     return Math.min(dpr, 1.25);
@@ -746,7 +760,10 @@ export class ParticleWorld {
 
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
-    if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
+    if (this.worldscape) {
+      this.worldscape.aurora.uniforms.uTime.value = now;
+      this.worldscape.ground.uniforms.uTime.value = now;
+    }
     if (this.fireworks) this.fireworks.update(now, this.renderer.getPixelRatio());
 
     /* ---------------- 开场：雪花 → 涟漪 → 光圈螺旋成树 → 星升顶 ---------------- */
@@ -940,7 +957,7 @@ export class ParticleWorld {
     this.slowRounds = 0;
     if (this.quality > 0) {
       this.quality--;
-      this.bloom.strength = this.quality === 1 ? 0.34 : 0.26;
+      this.bloom.strength = this.quality === 1 ? 0.3 : 0.24;
       this.onResize();
     }
   }
@@ -994,6 +1011,24 @@ export class ParticleWorld {
     if (this.fireworks) {
       this.fireworks.dispose();
       this.fireworks = null;
+    }
+    if (this.worldscape) {
+      this.stage.remove(this.worldscape.aurora.group);
+      this.stage.remove(this.worldscape.mountains.group);
+      this.stage.remove(this.worldscape.ground.mesh);
+      this.worldscape.aurora.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        if (m.material) (m.material as THREE.Material).dispose();
+      });
+      this.worldscape.mountains.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        if (m.material) (m.material as THREE.Material).dispose();
+      });
+      this.worldscape.ground.mesh.geometry.dispose();
+      (this.worldscape.ground.mesh.material as THREE.Material).dispose();
+      this.worldscape = null;
     }
     disposeBlindBoxes(this.blindBoxes);
     this.blindBoxes = [];

@@ -69,7 +69,7 @@ const ribbonVert = /* glsl */ `
     col = mix(col, vec3(1.0, 0.86, 0.55), smoothstep(0.5, 1.0, t));
     vColor = mix(col, vec3(1.0, 0.98, 0.92), headGlow * 0.75);
 
-    gl_PointSize = clamp(aSize * uPixelRatio * (1.0 + headGlow * 0.9) * 52.0 / max(1.0, -mv.z), 1.0, 8.5 * uPixelRatio);
+    gl_PointSize = clamp(aSize * uPixelRatio * (1.0 + headGlow * 0.9) * 32.0 / max(1.0, -mv.z), 1.0, 5.5 * uPixelRatio);
   }
 `;
 
@@ -80,7 +80,7 @@ const ribbonFrag = /* glsl */ `
     vec2 pc = gl_PointCoord - 0.5;
     float d = length(pc) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 6.0);
+    float a = exp(-d * d * 12.0);
     gl_FragColor = vec4(vColor, a * vAlpha);
   }
 `;
@@ -149,15 +149,16 @@ export function starTexture(): THREE.Texture {
   const ctx = c.getContext('2d')!;
   const mid = size / 2;
 
+  // 柔和外光晕
   const glow = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
   glow.addColorStop(0, 'rgba(255,255,255,1)');
-  glow.addColorStop(0.12, 'rgba(255,250,235,0.85)');
-  glow.addColorStop(0.34, 'rgba(255,235,190,0.22)');
+  glow.addColorStop(0.16, 'rgba(255,250,238,0.78)');
+  glow.addColorStop(0.42, 'rgba(255,228,170,0.16)');
   glow.addColorStop(1, 'rgba(255,220,160,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
 
-  // 十字光晕
+  // 十字星芒
   ctx.globalCompositeOperation = 'lighter';
   for (const rot of [0, Math.PI / 2]) {
     ctx.save();
@@ -165,14 +166,41 @@ export function starTexture(): THREE.Texture {
     ctx.rotate(rot);
     const g = ctx.createLinearGradient(-mid, 0, mid, 0);
     g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.45, 'rgba(255,250,235,0.55)');
+    g.addColorStop(0.45, 'rgba(255,250,235,0.42)');
     g.addColorStop(0.5, 'rgba(255,255,255,1)');
-    g.addColorStop(0.55, 'rgba(255,250,235,0.55)');
+    g.addColorStop(0.55, 'rgba(255,250,235,0.42)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(-mid, -1.6, size, 3.2);
+    ctx.fillRect(-mid, -1.3, size, 2.6);
     ctx.restore();
   }
+
+  // 清晰的五角星主体
+  ctx.globalCompositeOperation = 'source-over';
+  const starPath = (outer: number, inner: number, rot: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outer : inner;
+      const a = rot + (i * Math.PI) / 5 - Math.PI / 2;
+      const x = mid + Math.cos(a) * r;
+      const y = mid + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.shadowColor = 'rgba(190, 225, 255, 0.95)';
+  ctx.shadowBlur = 22;
+  starPath(size * 0.27, size * 0.115, 0);
+  ctx.fillStyle = 'rgba(255, 252, 244, 0.98)';
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  starPath(size * 0.19, size * 0.075, 0);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.fill();
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

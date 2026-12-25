@@ -1,13 +1,89 @@
 /**
- * audio.ts — 程序化声景（不加载任何音频文件，全部用 Web Audio 合成）
- * 风声底噪 + 铃铛 + 粒子散开的气流声。
+ * audio.ts — 程序化声景 + 圣诞音乐（不加载任何音频文件，全部用 Web Audio 合成）
+ * 风声底噪 + 《Jingle Bells》合成编曲（铃铛琶音 + 柔和和弦垫）+ 交互铃铛 / 气流声。
  */
+
+interface MusicEvent {
+  beat: number;
+  notes: number[];
+  kind: 'melody' | 'chord';
+  dur: number;
+  vol: number;
+}
+
+const BEAT_SEC = 0.42;
+const TOTAL_BEATS = 64;
+
+const midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
+
+//《Jingle Bells》主旋律（公有领域）：[midi, 拍数]
+const MELODY: Array<[number, number]> = [
+  // "Jingle bells, jingle bells, jingle all the way"
+  [64, 1], [64, 1], [64, 2],
+  [64, 1], [64, 1], [64, 2],
+  [64, 1], [67, 1], [60, 1], [62, 1],
+  [64, 4],
+  // "Oh what fun it is to ride in a one-horse open sleigh"
+  [65, 1], [65, 1], [65, 1], [65, 1],
+  [65, 1], [64, 1], [64, 1], [64, 1],
+  [64, 1], [62, 1], [62, 1], [64, 1],
+  [62, 2], [67, 2],
+  // 第二遍（略作变化）
+  [64, 1], [64, 1], [64, 2],
+  [64, 1], [64, 1], [64, 2],
+  [64, 1], [67, 1], [60, 1], [62, 1],
+  [64, 4],
+  [65, 1], [65, 1], [65, 1], [65, 1],
+  [65, 1], [64, 1], [64, 1], [64, 1],
+  [67, 1], [67, 1], [65, 1], [62, 1],
+  [60, 4],
+];
+
+// 每小节 4 拍的和弦走向（C / F / G）
+const CHORD_BARS = [
+  [60, 64, 67], [60, 64, 67], [60, 64, 67], [60, 64, 67],
+  [65, 69, 72], [60, 64, 67], [62, 66, 69], [67, 71, 74],
+  [60, 64, 67], [60, 64, 67], [60, 64, 67], [60, 64, 67],
+  [65, 69, 72], [60, 64, 67], [62, 66, 69], [60, 64, 67],
+];
+
+function buildMusicEvents(): MusicEvent[] {
+  const events: MusicEvent[] = [];
+  let beat = 0;
+  for (const [note, dur] of MELODY) {
+    events.push({
+      beat,
+      notes: [note],
+      kind: 'melody',
+      dur: dur * BEAT_SEC * 0.92,
+      vol: 0.15,
+    });
+    beat += dur;
+  }
+  for (let bar = 0; bar < CHORD_BARS.length; bar++) {
+    events.push({
+      beat: bar * 4,
+      notes: CHORD_BARS[bar],
+      kind: 'chord',
+      dur: 4 * BEAT_SEC * 0.96,
+      vol: 0.036,
+    });
+  }
+  events.sort((a, b) => a.beat - b.beat || (a.kind === 'chord' ? 1 : -1));
+  return events;
+}
+
+const MUSIC_EVENTS = buildMusicEvents();
 
 export class Ambience {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private windGain: GainNode | null = null;
+  private musicBus: GainNode | null = null;
   private started = false;
+  private musicTimer = 0;
+  private musicIdx = 0;
+  private musicStart = 0;
 
   get running(): boolean {
     return this.started;
@@ -41,26 +117,48 @@ export class Ambience {
     band.frequency.value = 520;
     band.Q.value = 0.7;
     const windGain = ctx.createGain();
-    windGain.gain.value = 0.5;
+    windGain.gain.value = 0.32;
     src.connect(band).connect(windGain).connect(master);
 
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.05;
     const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 0.22;
+    lfoGain.gain.value = 0.12;
     lfo.connect(lfoGain).connect(windGain.gain);
     lfo.start();
     src.start();
 
+    // 音乐总线 + 轻微回声，做出雪夜铃铛的空间感
+    const musicBus = ctx.createGain();
+    musicBus.gain.value = 0.72;
+    musicBus.connect(master);
+    const delay = ctx.createDelay(0.6);
+    delay.delayTime.value = 0.27;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.22;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.2;
+    musicBus.connect(delay);
+    delay.connect(feedback).connect(delay);
+    delay.connect(wet).connect(master);
+
     this.ctx = ctx;
     this.master = master;
     this.windGain = windGain;
+    this.musicBus = musicBus;
     this.started = true;
-    master.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 1.6);
+    master.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 1.6);
+
+    this.musicIdx = 0;
+    this.musicStart = ctx.currentTime + 0.25;
+    this.scheduleMusic();
+    this.musicTimer = window.setInterval(() => this.scheduleMusic(), 120);
   }
 
   async stop(): Promise<void> {
     if (!this.ctx || !this.master) return;
+    window.clearInterval(this.musicTimer);
+    this.musicTimer = 0;
     const ctx = this.ctx;
     this.master.gain.cancelScheduledValues(ctx.currentTime);
     this.master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.6);
@@ -70,6 +168,75 @@ export class Ambience {
     }, 700);
     this.ctx = null;
     this.master = null;
+    this.musicBus = null;
+    this.windGain = null;
+  }
+
+  /** 提前 0.6 秒把音符排进 Web Audio 时间轴，循环播放整首 */
+  private scheduleMusic(): void {
+    const ctx = this.ctx;
+    const bus = this.musicBus;
+    if (!ctx || !bus) return;
+    const horizon = ctx.currentTime + 0.65;
+    let guard = 0;
+    while (guard++ < 32) {
+      const ev = MUSIC_EVENTS[this.musicIdx];
+      if (!ev) break;
+      const t = this.musicStart + ev.beat * BEAT_SEC;
+      if (t > horizon) break;
+      if (t >= ctx.currentTime - 0.05) {
+        if (ev.kind === 'melody') {
+          this.playBell(ctx, bus, midi(ev.notes[0]), t, ev.dur, ev.vol);
+        } else {
+          for (const note of ev.notes) this.playPad(ctx, bus, midi(note), t, ev.dur, ev.vol);
+        }
+      }
+      this.musicIdx++;
+      if (this.musicIdx >= MUSIC_EVENTS.length) {
+        this.musicIdx = 0;
+        this.musicStart += TOTAL_BEATS * BEAT_SEC;
+      }
+    }
+  }
+
+  /** 铃铛音色：基频 + 泛音，指数衰减 */
+  private playBell(ctx: AudioContext, dest: AudioNode, freq: number, start: number, dur: number, vol: number): void {
+    const partials: Array<[number, number]> = [
+      [1, 1],
+      [2.01, 0.32],
+      [3.0, 0.14],
+    ];
+    for (const [mul, amp] of partials) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq * mul;
+      const peak = vol * amp;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(peak, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.5, dur));
+      osc.connect(gain).connect(dest);
+      osc.start(start);
+      osc.stop(start + Math.max(0.6, dur) + 0.25);
+    }
+  }
+
+  /** 和弦垫音：柔和的三角波，慢起慢收 */
+  private playPad(ctx: AudioContext, dest: AudioNode, freq: number, start: number, dur: number, vol: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1400;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(vol, start + 0.35);
+    gain.gain.setValueAtTime(vol, start + Math.max(0.4, dur - 0.4));
+    gain.gain.linearRampToValueAtTime(0.0001, start + dur);
+    osc.connect(filter).connect(gain).connect(dest);
+    osc.start(start);
+    osc.stop(start + dur + 0.1);
   }
 
   /** 铃铛：照片被选中时的确认音 */

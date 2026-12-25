@@ -276,7 +276,25 @@ export default function App() {
   const enterScene = useCallback(() => {
     worldRef.current?.startIntro();
     setEntered(true);
+    // 浏览器要求用户手势后才能出声：点击「进入圣诞夜」的这一刻正好开始播放圣诞音乐
+    if (!ambience.running) {
+      void ambience.start().then(() => setSound(ambience.running));
+    }
   }, []);
+
+  // ?intro=0 没有进入按钮，用第一次点击/按键来启动音乐
+  useEffect(() => {
+    if (entered || introEnabled) return;
+    const start = () => {
+      if (!ambience.running) void ambience.start().then(() => setSound(ambience.running));
+    };
+    window.addEventListener('pointerdown', start, { once: true });
+    window.addEventListener('keydown', start, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', start);
+      window.removeEventListener('keydown', start);
+    };
+  }, [entered, introEnabled]);
 
   useEffect(() => {
     embedRef.current = embed;
@@ -1041,7 +1059,7 @@ export default function App() {
           )}
           <button
             className={sound ? 'on' : ''}
-            title="程序化合成的风声、铃声与气流声"
+            title="圣诞音乐与风声（程序化合成）"
             onClick={() => {
               if (sound) {
                 void ambience.stop();
@@ -1055,7 +1073,7 @@ export default function App() {
               <path d="M4 9v6h3l5 4V5L7 9H4Z" />
               {sound ? <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /> : <path d="m16 9 5 6m0-6-5 6" />}
             </svg>
-            {sound ? '关闭声景' : '声景'}
+            {sound ? '静音' : '音乐'}
           </button>
         </div>
       </div>

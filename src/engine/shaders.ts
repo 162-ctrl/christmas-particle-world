@@ -60,7 +60,7 @@ export const decorVert = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(aSize * uPixelRatio * 26.0 / max(1.0, -mv.z), 1.0, 5.5 * uPixelRatio);
+    gl_PointSize = clamp(aSize * uPixelRatio * 30.0 / max(1.0, -mv.z), 1.0, 6.0 * uPixelRatio);
   }
 `;
 
@@ -72,9 +72,11 @@ export const decorFrag = /* glsl */ `
     vec2 pc = gl_PointCoord - 0.5;
     float d = length(pc) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 8.5);
-    // 粒子重叠很多，需要逐点压暗，否则叠加后会糊成白色
-    gl_FragColor = vec4(vColor * 0.36, a * vA * uFade);
+    // 锐利亮点 + 柔和外晕：核心更 crisp，叠加后仍然能看到一颗颗星点而不是糊成白雾
+    float core = exp(-d * d * 16.0);
+    float halo = exp(-d * d * 3.2);
+    float a = core * 1.15 + halo * 0.24;
+    gl_FragColor = vec4(vColor * (0.38 + 0.55 * core), a * vA * uFade);
   }
 `;
 
