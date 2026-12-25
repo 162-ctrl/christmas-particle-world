@@ -766,18 +766,27 @@ export default function App() {
 
       {introRunning && (
         <div className="rising-wishes" aria-hidden="true">
-          {RISING_WISHES.map((w, i) => (
-            <span
-              key={i}
-              className="wish"
-              style={{
-                left: `${12 + ((i * 23) % 72)}%`,
-                animationDelay: `${7.6 + i * 0.6}s`,
-              }}
-            >
-              {w}
-            </span>
-          ))}
+          {RISING_WISHES.map((w, i) => {
+            const variant = ['shoot-l', 'shoot-r', 'swirl'][i % 3];
+            const left =
+              variant === 'shoot-l'
+                ? 58 + ((i * 13) % 26)
+                : variant === 'shoot-r'
+                  ? 8 + ((i * 11) % 22)
+                  : 26 + ((i * 17) % 44);
+            return (
+              <span
+                key={i}
+                className={`wish ${variant}`}
+                style={{
+                  left: `${left}%`,
+                  animationDelay: `${7.2 + i * 0.55}s`,
+                }}
+              >
+                {w}
+              </span>
+            );
+          })}
         </div>
       )}
 

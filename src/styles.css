@@ -1307,22 +1307,115 @@ html.intro-running .danmaku-layer {
     0 0 26px rgba(110, 175, 255, 0.55),
     0 1px 8px rgba(0, 0, 0, 0.8);
   opacity: 0;
-  animation: wish-rise 4.6s ease-out both;
+  animation-timing-function: cubic-bezier(0.22, 0.7, 0.25, 1);
 }
 
-@keyframes wish-rise {
+/* 文字身后的"流星尾巴" */
+.wish::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(255, 226, 170, 0.8));
+}
+
+.wish.shoot-l {
+  animation: wish-shoot-l 4.2s both;
+}
+
+.wish.shoot-r {
+  animation: wish-shoot-r 4.2s both;
+}
+
+.wish.swirl {
+  animation: wish-swirl 5.2s both;
+}
+
+.wish.shoot-l::after {
+  left: 100%;
+  width: 120px;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, rgba(255, 240, 205, 0.95), rgba(150, 205, 255, 0.4), transparent);
+  border-radius: 999px;
+}
+
+.wish.shoot-r::after {
+  right: 100%;
+  width: 120px;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(270deg, rgba(255, 240, 205, 0.95), rgba(150, 205, 255, 0.4), transparent);
+  border-radius: 999px;
+}
+
+.wish.swirl::after {
+  left: 50%;
+  top: 100%;
+  width: 2px;
+  height: 64px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 235, 190, 0.85), rgba(130, 190, 255, 0.35), transparent);
+  border-radius: 999px;
+}
+
+@keyframes wish-shoot-l {
   0% {
     opacity: 0;
-    transform: translateY(0) scale(0.86);
+    transform: translate(0, 0) rotate(-16deg) scale(0.86);
   }
-  14% {
+  12% {
     opacity: 1;
   }
-  78% {
-    opacity: 0.82;
+  80% {
+    opacity: 0.9;
   }
   100% {
     opacity: 0;
-    transform: translateY(-86vh) scale(1.06);
+    transform: translate(-68vw, -80vh) rotate(-16deg) scale(1.04);
+  }
+}
+
+@keyframes wish-shoot-r {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(16deg) scale(0.86);
+  }
+  12% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(68vw, -80vh) rotate(16deg) scale(1.04);
+  }
+}
+
+@keyframes wish-swirl {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(-8deg) scale(0.86);
+  }
+  12% {
+    opacity: 1;
+  }
+  26% {
+    transform: translate(-42px, -24vh) rotate(6deg) scale(0.96);
+  }
+  46% {
+    transform: translate(48px, -46vh) rotate(-6deg) scale(1);
+  }
+  66% {
+    transform: translate(-38px, -66vh) rotate(8deg) scale(1.02);
+  }
+  86% {
+    opacity: 0.82;
+    transform: translate(28px, -84vh) rotate(-4deg) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -94vh) rotate(0deg) scale(1.05);
   }
 }
