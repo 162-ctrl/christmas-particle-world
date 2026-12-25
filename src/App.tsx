@@ -124,7 +124,6 @@ export default function App() {
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const handTargetRef = useRef<string | null>(null);
-  const handBoxTargetRef = useRef<number | null>(null);
   /** 手势"悬停停留"选择：光标停在同一张照片上的累计时间 */
   const hoverRef = useRef<{ id: string | null; ms: number; out: number }>({ id: null, ms: 0, out: 0 });
   // 左手上一帧的掌心 x：左右移动的差值用来转动场景
@@ -559,9 +558,7 @@ export default function App() {
         ? (world.pickAt(info.pointer.x, info.pointer.y, 1.5) ??
           world.nearestSlot(info.pointer.x, info.pointer.y, 0.36))
         : null;
-    const boxId = info.pointer && world ? world.pickBox(info.pointer.x, info.pointer.y) : null;
-    handBoxTargetRef.current = boxId;
-    if (cursor && (id || boxId !== null)) cursor.classList.add('target');
+    if (cursor && id) cursor.classList.add('target');
     else if (cursor) cursor.classList.remove('target');
     if (id !== handTargetRef.current) {
       handTargetRef.current = id;
@@ -632,11 +629,7 @@ export default function App() {
   const onGesture = useCallback(
     (evt: GestureEvent) => {
       if (evt.type === 'select') {
-        const boxId = handBoxTargetRef.current;
-        if (boxId !== null) {
-          openBlindBox(boxId);
-          return;
-        }
+        // 手势只负责选中照片；礼物盒必须用鼠标点击才能拆开
         const id = handTargetRef.current;
         if (id && focusedRef.current === id) clearFocus();
         else if (id) focusPhoto(id);
@@ -650,7 +643,7 @@ export default function App() {
         ambience.whoosh(false);
       }
     },
-    [focusPhoto, clearFocus, openBlindBox],
+    [focusPhoto, clearFocus],
   );
 
   const hands = useHandControl({
