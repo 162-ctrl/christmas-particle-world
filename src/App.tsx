@@ -12,7 +12,6 @@ import {
 } from './gestures/useHandControl';
 import { HAND_CONNECTIONS } from './gestures/connections';
 import type { HandFrame } from './gestures/hands';
-import { SCENES, type SceneId } from './engine/scenes';
 import {
   DEFAULT_GESTURE_CONFIG,
   clearGestureOverrides,
@@ -30,6 +29,14 @@ interface Item {
 interface Blessing {
   title: string;
   text: string;
+}
+
+interface DanmakuItem {
+  id: number;
+  text: string;
+  top: number;
+  dur: number;
+  color: string;
 }
 
 const BLESSINGS: Blessing[] = [
@@ -65,7 +72,6 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
   const [handTarget, setHandTarget] = useState<string | null>(null);
-  const [scene, setScene] = useState<SceneId>('tree');
   // 融合强度：0 = 照片贴在形状表面（清楚），1 = 沉进形状内部（更像图案的一部分）
   const [embed, setEmbed] = useState(0.55);
   const [sound, setSound] = useState(false);
@@ -82,8 +88,10 @@ export default function App() {
   // 左手上一帧的掌心 x：左右移动的差值用来转动场景
   const rotateRef = useRef<number | null>(null);
   const focusedRef = useRef<string | null>(null);
-  const sceneRef = useRef<SceneId>('tree');
   const embedRef = useRef(0.55);
+  const danmakuId = useRef(0);
+  const [danmakuList, setDanmakuList] = useState<DanmakuItem[]>([]);
+  const [danmakuText, setDanmakuText] = useState('');
   /** 点选聚焦的稳定引用（世界初始化时就要绑定事件，不能等回调重建） */
   const toggleFocusRef = useRef<(id: string) => void>(() => {});
   const openBlindBoxRef = useRef<(id: number) => void>(() => {});
@@ -149,8 +157,8 @@ export default function App() {
 
     const world = new ParticleWorld(canvas, { onFps: setFps });
     worldRef.current = world;
-    // 世界的粒子系统刚创建时要立刻恢复当前场景（HMR / 重新挂载都不会丢）
-    world.setScene(sceneRef.current);
+    // 主页固定为圣诞树场景，彻底简化界面
+    world.setScene('tree');
     world.setEmbed(embedRef.current);
     let cancelled = false;
 
@@ -228,11 +236,6 @@ export default function App() {
   useEffect(() => {
     if (booted) syncWorld();
   }, [items, booted, syncWorld]);
-
-  useEffect(() => {
-    sceneRef.current = scene;
-    worldRef.current?.setScene(scene);
-  }, [scene, booted]);
 
   useEffect(() => {
     embedRef.current = embed;
@@ -638,6 +641,33 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [clearFocus, exportSnapshot, showHelp]);
 
+  /** 发送一条漂浮弹幕祝福 */
+  const sendDanmaku = useCallback(() => {
+    const text = danmakuText.trim().slice(0, 40);
+    if (!text) {
+      flash('先写一句祝福再发送吧');
+      return;
+    }
+    const colors = ['#ffe8b6', '#c9e7ff', '#ffd3e0', '#d6ffe8'];
+    const id = ++danmakuId.current;
+    const dur = 7 + Math.random() * 4;
+    setDanmakuList((prev) => [
+      ...prev.slice(-7),
+      {
+        id,
+        text,
+        top: 16 + Math.random() * 62,
+        dur,
+        color: colors[id % colors.length],
+      },
+    ]);
+    setDanmakuText('');
+    ambience.chime();
+    window.setTimeout(() => {
+      setDanmakuList((prev) => prev.filter((d) => d.id !== id));
+    }, dur * 1000 + 400);
+  }, [danmakuText, flash]);
+
   /* ---------------------------- 拖拽上传 ---------------------------- */
   const dragDepth = useRef(0);
   useEffect(() => {
@@ -686,6 +716,19 @@ export default function App() {
       <div className="vignette" />
       <div className="grain" />
 
+      <div className="danmaku-layer" aria-hidden="true">
+        {danmakuList.map((d) => (
+          <span
+            key={d.id}
+            className="danmaku"
+            style={{ top: `${d.top}vh`, color: d.color, animationDuration: `${d.dur}s` }}
+            onAnimationEnd={() => setDanmakuList((prev) => prev.filter((x) => x.id !== d.id))}
+          >
+            ✨ {d.text}
+          </span>
+        ))}
+      </div>
+
       <header className="brand">
         <div className="kicker">Christmas</div>
         <h1>
@@ -723,7 +766,7 @@ export default function App() {
                   <li>点树周围漂浮的「?」礼物盒 → 拆开一句圣诞祝福</li>
                   <li>拖拽旋转、滚轮或双指缩放</li>
                   <li>空格 散开 / 归位，R 复位，Esc 退出聚焦</li>
-                  <li>底部切换五个场景，缩略图可单张删除</li>
+                  <li>底部输入框发一条弹幕祝福，缩略图可单张删除</li>
                 </ul>
               </div>
               <div>
@@ -774,18 +817,23 @@ export default function App() {
       </div>
 
       <div className="dock">
-        <div className="scenes">
-          {SCENES.map((s) => (
-            <button
-              key={s.id}
-              className={scene === s.id ? 'scene active' : 'scene'}
-              title={s.hint}
-              onClick={() => setScene(s.id)}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
+        <form
+          className="danmaku-bar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendDanmaku();
+          }}
+        >
+          <input
+            value={danmakuText}
+            onChange={(e) => setDanmakuText(e.target.value)}
+            placeholder="写一句圣诞祝福，发送成弹幕…"
+            aria-label="输入弹幕祝福"
+            maxLength={40}
+            autoComplete="off"
+          />
+          <button type="submit">发送</button>
+        </form>
         <div className="tray">
           {items.length === 0 && <span className="tray-empty">还没有照片</span>}
           {items.map((it) => (

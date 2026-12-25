@@ -50,8 +50,7 @@ html.booted #scene {
 
 /* 界面元素晚一点、轻一点出现 */
 html.booted .brand,
-html.booted .dock,
-html.booted .scenes {
+html.booted .dock {
   animation: ui-in 1s ease-out 1.2s both;
 }
 @keyframes ui-in {
@@ -67,8 +66,7 @@ html.booted .scenes {
 @media (prefers-reduced-motion: reduce) {
   html.booted #scene,
   html.booted .brand,
-  html.booted .dock,
-  html.booted .scenes {
+  html.booted .dock {
     animation: none;
   }
 }
@@ -201,42 +199,80 @@ h1 em {
   max-width: calc(100vw - 24px);
 }
 
-.scenes {
+.danmaku-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.danmaku {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 14px rgba(120, 160, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.55);
+  animation-name: danmaku-fly;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes danmaku-fly {
+  from {
+    transform: translateX(100vw);
+  }
+  to {
+    transform: translateX(-110%);
+  }
+}
+
+.danmaku-bar {
   display: flex;
-  gap: 6px;
-  padding: 6px;
-  border-radius: 14px;
+  align-items: center;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  padding: 7px 8px 7px 15px;
+  border-radius: 999px;
   background: rgba(9, 14, 28, 0.62);
   border: 1px solid rgba(160, 185, 255, 0.13);
   backdrop-filter: blur(16px);
-  max-width: calc(100vw - 24px);
-  overflow-x: auto;
-  scrollbar-width: none;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
 }
 
-.scenes::-webkit-scrollbar {
-  display: none;
-}
-
-button.scene {
-  padding: 7px 13px;
-  font-size: 11.5px;
-  letter-spacing: 0.1em;
-  border-radius: 9px;
+.danmaku-bar input {
+  flex: 1;
+  min-width: 0;
   background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  padding: 5px 2px;
+}
+
+.danmaku-bar input::placeholder {
+  color: rgba(220, 232, 255, 0.42);
+}
+
+.danmaku-bar button {
+  padding: 7px 17px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f3d79b, #d7ab63);
   border-color: transparent;
-  color: rgba(220, 232, 255, 0.6);
+  color: #2a1b07;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
 }
 
-button.scene:hover:not(:disabled) {
-  color: #fff3d6;
-  background: rgba(232, 197, 128, 0.1);
-}
-
-button.scene.active {
-  background: rgba(232, 197, 128, 0.16);
-  border-color: rgba(232, 197, 128, 0.42);
-  color: #ffeecb;
+.danmaku-bar button:hover {
+  background: linear-gradient(180deg, #ffe9b8, #e3b972);
 }
 
 .tray {
@@ -986,20 +1022,17 @@ button.on {
   .hand-note {
     display: none;
   }
-  /* 手机上：场景条横向滚动、按钮区两行、标题缩小 */
+  /* 手机上：弹幕输入条自适应、按钮区两行、标题缩小 */
   .dock {
     gap: 8px;
     padding: 0 10px 14px;
   }
-  .scenes {
-    width: 100%;
-    border-radius: 12px;
+  .danmaku-bar {
+    border-radius: 16px;
+    padding: 6px 7px 6px 12px;
   }
-  button.scene {
-    padding: 7px 10px;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
+  .danmaku {
+    font-size: 14px;
   }
   .controls {
     flex-wrap: wrap;
