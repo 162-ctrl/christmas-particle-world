@@ -1054,3 +1054,118 @@ button.on {
     gap: 8px;
   }
 }
+
+/* ---------------------------- 点击进入封面 ---------------------------- */
+html:not(.entered) .brand,
+html:not(.entered) .dock,
+html:not(.entered) #hud,
+html:not(.entered) #hint,
+html:not(.entered) .empty-hint,
+html:not(.entered) .danmaku-layer,
+html:not(.entered) .focus-exit {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.enter-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  padding: 0 8vw;
+  background: linear-gradient(
+    90deg,
+    rgba(4, 8, 20, 0.92) 0%,
+    rgba(4, 8, 20, 0.74) 34%,
+    rgba(4, 8, 20, 0.34) 62%,
+    rgba(4, 8, 20, 0.06) 100%
+  );
+  animation: cover-in 0.9s ease-out both;
+}
+
+@keyframes cover-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.enter-card {
+  max-width: 480px;
+  color: #f6ecd8;
+  text-shadow: 0 2px 26px rgba(0, 0, 0, 0.85);
+}
+
+.enter-kicker {
+  margin-bottom: 14px;
+  font-size: 12px;
+  letter-spacing: 0.34em;
+  color: rgba(240, 225, 195, 0.62);
+}
+
+.enter-card h1 {
+  margin: 0 0 12px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-style: italic;
+  font-size: clamp(44px, 6.2vw, 82px);
+  line-height: 1.02;
+  color: #fff7e6;
+}
+
+.enter-card h1 em {
+  color: #f0c987;
+  font-weight: 400;
+}
+
+.enter-card p {
+  margin: 0 0 30px;
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  color: rgba(233, 238, 255, 0.82);
+}
+
+.enter-btn {
+  border: 1px solid rgba(236, 205, 146, 0.72);
+  border-radius: 999px;
+  padding: 13px 30px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #211507;
+  background: linear-gradient(180deg, rgba(244, 216, 162, 0.96), rgba(206, 168, 98, 0.96));
+  box-shadow: 0 10px 34px rgba(232, 197, 128, 0.3);
+  cursor: pointer;
+  transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.enter-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 14px 42px rgba(232, 197, 128, 0.42);
+}
+
+.enter-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+@media (max-width: 720px) {
+  .enter-cover {
+    justify-content: center;
+    padding: 0 26px;
+    text-align: center;
+    background: radial-gradient(
+      circle at 50% 36%,
+      rgba(4, 8, 20, 0.5),
+      rgba(4, 8, 20, 0.9)
+    );
+  }
+  .enter-card h1 {
+    font-size: 46px;
+  }
+  .enter-card p {
+    margin-bottom: 24px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+  }
+}

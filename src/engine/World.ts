@@ -68,7 +68,10 @@ export class ParticleWorld {
   private star: THREE.Sprite | null = null;
   /** 开场计时（秒，从第一帧算起） */
   private introT = 0;
-  private introOn = !new URLSearchParams(window.location.search).get('intro')?.includes('0');
+  /** 是否启用开场（?intro=0 可关闭） */
+  private introEnabled = !new URLSearchParams(window.location.search).get('intro')?.includes('0');
+  /** 开场是否已开始（点击进入后才置为 true） */
+  private introOn = false;
   /** 开场聚拢进度 0→1 */
   /** 装饰粒子与照片都挂在这一层：手势可以整体轻推，形状保持不变 */
   private stage = new THREE.Group();
@@ -158,6 +161,13 @@ export class ParticleWorld {
   /* ---------------------------- 场景 ---------------------------- */
   get currentScene(): SceneId {
     return this.sceneId;
+  }
+
+  /** 用户点击"进入圣诞夜"后调用，开始播放开场动画 */
+  startIntro(): void {
+    if (!this.introEnabled || this.introOn || !this.ribbon) return;
+    this.introOn = true;
+    this.introT = 0;
   }
 
   setScene(id: SceneId): void {
@@ -695,7 +705,7 @@ export class ParticleWorld {
   /* ------------------------------ 生命周期 -------------------------- */
   private targetPixelRatio(): number {
     const dpr = window.devicePixelRatio || 1;
-    const cap = ParticleWorld.isMobile() ? 1.75 : 2;
+    const cap = ParticleWorld.isMobile() ? 1.5 : 1.75;
     if (this.quality >= 2) return Math.min(dpr, cap);
     if (this.quality === 1) return Math.min(dpr, Math.min(cap, 1.5));
     return Math.min(dpr, 1.25);
@@ -728,7 +738,7 @@ export class ParticleWorld {
     if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
 
     /* ---------------- 开场：雪花 → 涟漪 → 光圈螺旋成树 → 星升顶 ---------------- */
-    if (this.ribbon) this.introT += dt;
+    if (this.ribbon && this.introOn) this.introT += dt;
     const introT = this.introT;
     const introVis = this.ribbon && this.introOn
       ? Math.min(1, Math.max(0, (introT - 4.2) / 1.2))
@@ -755,13 +765,20 @@ export class ParticleWorld {
       m.uSpin.value = t * 0.12;
 
       if (this.star) {
-        const appear = Math.min(1, Math.max(0, (t - 1.4) / 0.8));
-        const rise = Math.min(1, Math.max(0, (t - 2.2) / 2.4));
-        const ease = rise * rise * (3 - 2 * rise);
-        this.star.position.y = 0.55 + (4.7 - 0.55) * ease;
-        const pulse = 1 + 0.08 * Math.sin(t * 3.4);
-        this.star.scale.setScalar((1.7 + 0.7 * (1 - ease)) * appear * pulse);
-        this.star.material.opacity = appear;
+        if (!this.introOn) {
+          // 尚未点击进入：展示完成态（标题页背景里的圣诞树）
+          this.star.position.y = 4.7;
+          this.star.scale.setScalar(2.4);
+          this.star.material.opacity = 1;
+        } else {
+          const appear = Math.min(1, Math.max(0, (t - 1.4) / 0.8));
+          const rise = Math.min(1, Math.max(0, (t - 2.2) / 2.4));
+          const ease = rise * rise * (3 - 2 * rise);
+          this.star.position.y = 0.55 + (4.7 - 0.55) * ease;
+          const pulse = 1 + 0.08 * Math.sin(t * 3.4);
+          this.star.scale.setScalar((1.7 + 0.7 * (1 - ease)) * appear * pulse);
+          this.star.material.opacity = appear;
+        }
       }
     }
 
@@ -780,6 +797,7 @@ export class ParticleWorld {
       } else {
         u.value += (fadeTarget - u.value) * Math.min(1, dt * 3.0);
       }
+      this.decor.points.visible = u.value > 0.005;
     }
     if (this.props.length) {
       let fadeTarget = this.focusedId ? 0.35 : 1;
@@ -838,6 +856,7 @@ export class ParticleWorld {
       s.scale += (s.targetScale - s.scale) * k;
       const op = s.photo.opacity + (s.targetOpacity - s.photo.opacity) * k;
       s.photo.setOpacity(op * introVis);
+      s.photo.object.visible = introVis > 0.005;
       s.photo.yaw += (s.targetYaw - s.photo.yaw) * k;
       s.photo.pitch += (s.targetPitch - s.photo.pitch) * k;
       s.photo.curveR += (s.targetCurveR - s.photo.curveR) * k;
@@ -910,7 +929,7 @@ export class ParticleWorld {
       return;
     }
     this.slowRounds++;
-    if (this.slowRounds < 4) return;
+    if (this.slowRounds < 2) return;
     this.slowRounds = 0;
     if (this.quality > 0) {
       this.quality--;

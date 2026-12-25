@@ -71,6 +71,11 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
+  const introEnabled = useMemo(
+    () => !new URLSearchParams(window.location.search).get('intro')?.includes('0'),
+    [],
+  );
+  const [entered, setEntered] = useState(() => !introEnabled);
   const [handTarget, setHandTarget] = useState<string | null>(null);
   // 融合强度：0 = 照片贴在形状表面（清楚），1 = 沉进形状内部（更像图案的一部分）
   const [embed, setEmbed] = useState(0);
@@ -236,6 +241,15 @@ export default function App() {
   useEffect(() => {
     if (booted) syncWorld();
   }, [items, booted, syncWorld]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('entered', entered);
+  }, [entered]);
+
+  const enterScene = useCallback(() => {
+    worldRef.current?.startIntro();
+    setEntered(true);
+  }, []);
 
   useEffect(() => {
     embedRef.current = embed;
@@ -783,6 +797,21 @@ export default function App() {
             </p>
             <button className="primary" onClick={() => setShowHelp(false)}>
               开始玩
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!entered && (
+        <div className="enter-cover" role="dialog" aria-label="进入圣诞夜">
+          <div className="enter-card">
+            <div className="enter-kicker">✦ AURORA NOEL ✦</div>
+            <h1>
+              Merry <em>Christmas</em>
+            </h1>
+            <p>今夜，星光落满枝头</p>
+            <button className="enter-btn" onClick={enterScene}>
+              点击进入圣诞夜
             </button>
           </div>
         </div>
