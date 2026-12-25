@@ -12,6 +12,9 @@ export interface PhotoPointsOptions {
   sourceUrl?: string;
 }
 
+/** 照片展示模式：原图（清晰相片）或 粒子画（由粒子组成） */
+export type PhotoStyle = 'original' | 'particle';
+
 const photoVert = /* glsl */ `
   uniform float uCurveR;
   uniform float uTime;
@@ -125,6 +128,7 @@ export class PhotoPoints {
   private readonly sourceUrl?: string;
   private pointerOn = false;
   private readonly holeLocal = new THREE.Vector3();
+  private style: PhotoStyle = 'original';
 
   constructor(source: HTMLImageElement, aspect: number, opts: PhotoPointsOptions = {}) {
     this.sourceUrl = opts.sourceUrl;
@@ -260,6 +264,20 @@ export class PhotoPoints {
     return this.count;
   }
 
+  get photoStyle(): PhotoStyle {
+    return this.style;
+  }
+
+  /** 切换照片在场景中的展示方式 */
+  setStyle(v: PhotoStyle): void {
+    this.style = v;
+    const particle = v === 'particle';
+    this.points.visible = particle;
+    this.card.object.visible = !particle;
+    this.material.uniforms.uHoleOn.value = 0;
+    this.card.setHole(null);
+  }
+
   /** 指针位置（世界坐标）：粒子被推开，贴图在同一处挖洞 */
   setPointer(p: THREE.Vector3 | null): void {
     const u = this.material.uniforms.uPointer.value as THREE.Vector3;
@@ -273,8 +291,9 @@ export class PhotoPoints {
       u.set(999, 999, 999);
       this.pointerOn = false;
     }
-    this.material.uniforms.uHoleOn.value = this.pointerOn ? 1 : 0;
-    this.card.setHole(this.pointerOn ? this.holeLocal : null);
+    // 原图模式保持干净相片，粒子画模式由粒子本身响应指针
+    this.material.uniforms.uHoleOn.value = 0;
+    this.card.setHole(null);
   }
 
   setPointerStrength(v: number): void {
@@ -341,9 +360,16 @@ export class PhotoPoints {
       if (t >= 1) this.mixDur = 0;
       this.material.uniforms.uMix.value = this.mixValue;
     }
-    // 贴图只在"聚拢"时存在：散开时让位给粒子
-    this.card.setOpacity(this.opacityValue * Math.pow(Math.max(0, this.mixValue), 0.5));
-    this.card.update(timeSec);
+    if (this.style === 'particle') {
+      this.card.object.visible = false;
+      this.points.visible = true;
+      this.material.uniforms.uHoleOn.value = 0;
+    } else {
+      this.card.object.visible = true;
+      this.points.visible = false;
+      this.card.setOpacity(this.opacityValue * Math.pow(Math.max(0, this.mixValue), 0.5));
+      this.card.update(timeSec);
+    }
   }
 
   dispose(): void {
