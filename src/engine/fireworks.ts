@@ -20,7 +20,7 @@ const vert = /* glsl */ `
   varying float vA;
 
   void main() {
-    float period = 7.0;
+    float period = 5.5;
     float life = 2.6;
     float age = mod(uTime - aStart + period * 10.0, period);
     float k = clamp(age / life, 0.0, 1.0);
@@ -52,11 +52,15 @@ const frag = /* glsl */ `
 export function createFireworks(): Fireworks {
   const group = new THREE.Group();
   const bursts: { origin: [number, number, number]; start: number; color: [number, number, number]; speed: number; count: number }[] = [
-    { origin: [-7.6, 3.2, -2.5], start: 0.4, color: [1.0, 0.8, 0.45], speed: 3.4, count: 150 },
-    { origin: [7.6, 2.6, -3.0], start: 2.1, color: [1.0, 0.55, 0.68], speed: 3.0, count: 150 },
-    { origin: [-4.6, 5.4, -4.5], start: 3.6, color: [0.6, 0.9, 1.0], speed: 3.2, count: 140 },
-    { origin: [5.2, 4.8, -4.5], start: 5.0, color: [1.0, 0.92, 0.78], speed: 3.3, count: 140 },
-    { origin: [0.0, 6.2, -5.5], start: 2.8, color: [0.72, 0.72, 1.0], speed: 3.0, count: 130 },
+    { origin: [-7.8, 3.3, -2.5], start: 0.2, color: [1.0, 0.8, 0.42], speed: 3.5, count: 180 },
+    { origin: [7.8, 2.9, -2.8], start: 0.8, color: [1.0, 0.5, 0.66], speed: 3.1, count: 180 },
+    { origin: [-4.8, 5.8, -4.5], start: 1.4, color: [0.55, 0.88, 1.0], speed: 3.3, count: 170 },
+    { origin: [5.4, 5.2, -4.5], start: 2.0, color: [1.0, 0.9, 0.72], speed: 3.4, count: 170 },
+    { origin: [0.2, 6.6, -5.5], start: 2.6, color: [0.72, 0.66, 1.0], speed: 3.1, count: 170 },
+    { origin: [-6.2, 1.6, -3.5], start: 3.2, color: [1.0, 0.66, 0.36], speed: 2.9, count: 160 },
+    { origin: [6.4, 1.6, -3.5], start: 3.8, color: [0.6, 1.0, 0.84], speed: 2.9, count: 160 },
+    { origin: [-2.4, 7.2, -6.5], start: 4.4, color: [0.82, 0.72, 1.0], speed: 3.2, count: 160 },
+    { origin: [2.4, 7.2, -6.5], start: 5.0, color: [1.0, 0.68, 0.8], speed: 3.2, count: 160 },
   ];
   const total = bursts.reduce((s, b) => s + b.count, 0);
   const pos = new Float32Array(total * 3);

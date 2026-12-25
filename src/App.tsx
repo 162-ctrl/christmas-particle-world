@@ -48,20 +48,6 @@ const BLESSINGS: Blessing[] = [
   { title: '好运常伴', text: '愿好运像星星一样，每晚都陪着你。' },
 ];
 
-const NOEL_LINES = [
-  '// Aurora on ice',
-  'const tree = new Pine();',
-  'const light = IceSpark();',
-  'await light.traceLove();',
-  'const dust = light.burst();',
-  'dust.unfold(aurora);',
-  'tree.gather(dust);',
-  'await tree.weave();',
-  'tree.tip = star(dust);',
-  'sky.bloom(tree.tip);',
-  'write("Merry Christmas");',
-];
-
 function makeId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -765,20 +751,6 @@ export default function App() {
         <i />
         <i />
       </div>
-
-      {entered && (
-        <div className={`noel-code${introEnabled ? '' : ' show'}`} aria-hidden="true">
-          <div className="noel-file">noel.js</div>
-          <div className="noel-lines">
-            {NOEL_LINES.map((line, i) => (
-              <div className="noel-line" key={i} style={{ animationDelay: `${0.5 + i * 0.85}s` }}>
-                <span className="noel-num">{String(i + 1).padStart(2, ' ')}</span>
-                {line}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="danmaku-layer" aria-hidden="true">
         {danmakuList.map((d) => (

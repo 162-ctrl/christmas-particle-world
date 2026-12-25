@@ -221,7 +221,8 @@ export function createIntroFx(): IntroFx {
   /* ---------------- 周围飘动的小雪花 ---------------- */
   type SmallSnow = { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; angle: number; radius: number; baseY: number; speed: number; phase: number; size: number };
   const smalls: SmallSnow[] = [];
-  for (let i = 0; i < 14; i++) {
+  const SMALL_COUNT = 44;
+  for (let i = 0; i < SMALL_COUNT; i++) {
     const mat = new THREE.SpriteMaterial({
       map: snowTex,
       transparent: true,
@@ -235,17 +236,17 @@ export function createIntroFx(): IntroFx {
     smalls.push({
       sprite,
       mat,
-      angle: (i / 14) * Math.PI * 2 + Math.random() * 0.5,
-      radius: 4.5 + Math.random() * 5.5,
-      baseY: -1.5 + Math.random() * 5.5,
-      speed: 0.12 + Math.random() * 0.22,
+      angle: (i / SMALL_COUNT) * Math.PI * 2 + Math.random() * 0.5,
+      radius: 3.6 + Math.random() * 7.6,
+      baseY: -2.2 + Math.random() * 8.2,
+      speed: 0.1 + Math.random() * 0.3,
       phase: Math.random() * Math.PI * 2,
-      size: 0.5 + Math.random() * 0.8,
+      size: 0.36 + Math.random() * 1.0,
     });
   }
 
   /* ---------------- 雪花爆散粒子 ---------------- */
-  const BURST = 1200;
+  const BURST = 2000;
   const bPos = new Float32Array(BURST * 3);
   const bDir = new Float32Array(BURST * 3);
   const bSpeed = new Float32Array(BURST);
@@ -263,7 +264,7 @@ export function createIntroFx(): IntroFx {
     bDir[i * 3 + 2] = dz;
     bSpeed[i] = 1.5 + Math.random() * 4.2;
     bDelay[i] = Math.random() * 0.65;
-    bSize[i] = 1.2 + Math.random() * 2.2;
+    bSize[i] = 1.3 + Math.random() * 2.6;
     const warm = Math.random();
     bColor[i * 3] = 1.0;
     bColor[i * 3 + 1] = 0.86 + 0.14 * warm;
@@ -364,15 +365,15 @@ export function createIntroFx(): IntroFx {
     if (snow.visible) {
       const grow = easeOutCubic(clamp01(t / 3.2));
       const pulse = 1 + 0.045 * Math.sin(t * 3.6);
-      snow.scale.setScalar((0.25 + 4.4 * grow) * pulse);
+      snow.scale.setScalar((0.25 + 5.2 * grow) * pulse);
       snowMat.opacity = snowAppear;
       snowMat.rotation = t * 0.32;
       const warm = clamp01((t - 3.8) / 1.6);
       snowMat.color.setRGB(1, 1 - 0.1 * warm, 1 - 0.38 * warm);
     }
 
-    // 小雪花：0.4~6.4s 环绕飘动
-    const smallEnv = smooth(0.4, 1.8, t) * (1 - smooth(4.8, 6.4, t));
+    // 小雪花：从开场一直飘到树成形，数量更多、层次更丰富
+    const smallEnv = smooth(0.3, 1.6, t) * (1 - smooth(13.4, 16.2, t));
     for (const s of smalls) {
       s.sprite.visible = smallEnv > 0.003;
       if (!s.sprite.visible) continue;
@@ -383,7 +384,7 @@ export function createIntroFx(): IntroFx {
         Math.sin(a) * s.radius * 0.45 - 2.5,
       );
       s.sprite.scale.setScalar(s.size * (0.8 + 0.2 * Math.sin(t + s.phase)));
-      s.mat.opacity = smallEnv * (0.35 + 0.2 * Math.sin(t * 1.7 + s.phase));
+      s.mat.opacity = smallEnv * (0.42 + 0.26 * Math.sin(t * 1.7 + s.phase));
       s.mat.rotation = t * 0.25 * (s.phase % 2 === 0 ? 1 : -1);
     }
 

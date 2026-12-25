@@ -1183,69 +1183,6 @@ html.intro-running .danmaku-layer {
   pointer-events: none !important;
 }
 
-.noel-code {
-  position: fixed;
-  left: 36px;
-  top: 168px;
-  z-index: 5;
-  max-width: 260px;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.8;
-  color: rgba(206, 224, 255, 0.72);
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
-  pointer-events: none;
-  animation: code-fade-in 0.8s ease-out both;
-}
-
-@keyframes code-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.noel-file {
-  margin-bottom: 6px;
-  color: rgba(240, 226, 200, 0.6);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
-.noel-lines {
-  border-left: 1px solid rgba(150, 185, 240, 0.25);
-  padding-left: 10px;
-}
-
-.noel-line {
-  white-space: nowrap;
-  opacity: 0;
-  clip-path: inset(0 100% 0 0);
-  animation: noel-type 0.45s steps(22) both;
-}
-
-@keyframes noel-type {
-  from {
-    opacity: 1;
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.noel-num {
-  display: inline-block;
-  width: 22px;
-  color: rgba(140, 170, 220, 0.45);
-  user-select: none;
-}
-
-.noel-code.show .noel-line {
-  animation: none;
-  opacity: 0.72;
-  clip-path: none;
-}
-
 .merry-script {
   position: fixed;
   right: 44px;
@@ -1342,13 +1279,6 @@ html.intro-running .danmaku-layer {
 }
 
 @media (max-width: 720px) {
-  .noel-code {
-    left: 14px;
-    top: 120px;
-    font-size: 9.5px;
-    transform: scale(0.9);
-    transform-origin: left top;
-  }
   .merry-script {
     right: 16px;
     bottom: 28%;
