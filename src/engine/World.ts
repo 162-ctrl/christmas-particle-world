@@ -11,7 +11,6 @@ import { createProps, updateProps, type PropSprite } from './props';
 import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
 import { createRibbon, starTexture, type Ribbon } from './ribbon';
 import { createBlindBoxes, disposeBlindBoxes, updateBlindBoxes, type BlindBox } from './blindBoxes';
-import { createTreeBody, type TreeBody } from './treeBody';
 
 export interface SlotEntry {
   id: string;
@@ -61,7 +60,6 @@ export class ParticleWorld {
   private props: PropSprite[] = [];
   private propsFade = 1;
   private blindBoxes: BlindBox[] = [];
-  private treeBody: TreeBody | null = null;
   private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
   /** 开场用的光环螺旋 + 星星 */
   private ribbon: Ribbon | null = null;
@@ -241,17 +239,6 @@ export class ParticleWorld {
       this.stage.add(mountains.group);
       this.stage.add(aurora.group);
       this.worldscape = { aurora, mountains };
-    }
-
-    // 实心层叠松树树身（只有圣诞树场景）
-    if (this.treeBody) {
-      this.stage.remove(this.treeBody.group);
-      this.treeBody.dispose();
-      this.treeBody = null;
-    }
-    if (id === 'tree') {
-      this.treeBody = createTreeBody();
-      this.stage.add(this.treeBody.group);
     }
 
     if (this.decor) {
@@ -728,7 +715,6 @@ export class ParticleWorld {
     this.starsMat.uniforms.uTime.value = now;
     this.snowMat.uniforms.uTime.value = now;
     if (this.worldscape) this.worldscape.aurora.uniforms.uTime.value = now;
-    if (this.treeBody) this.treeBody.uniforms.uTime.value = now;
 
     /* ---------------- 开场：星 → 光环 → 螺旋成树 → 星升顶 ---------------- */
     if (this.ribbon) {
@@ -949,11 +935,6 @@ export class ParticleWorld {
       this.decor.points.geometry.dispose();
       this.decor.mat.dispose();
       this.decor = null;
-    }
-    if (this.treeBody) {
-      this.stage.remove(this.treeBody.group);
-      this.treeBody.dispose();
-      this.treeBody = null;
     }
     disposeBlindBoxes(this.blindBoxes);
     this.blindBoxes = [];
