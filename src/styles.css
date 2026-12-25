@@ -1001,6 +1001,54 @@ button.on {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* 礼物盒里拆出的照片：拍立得相框 + 可编辑备注 */
+.blessing-card.photo-modal {
+  width: min(390px, calc(100vw - 36px));
+  padding: 24px 24px 22px;
+}
+.photo-modal .blessing-kicker {
+  margin-bottom: 12px;
+}
+.photo-frame {
+  background: linear-gradient(160deg, #fbf7ee, #ece2cf);
+  padding: 12px 12px 10px;
+  border-radius: 5px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 2px 0 rgba(255, 255, 255, 0.6) inset;
+  transform: rotate(-1.3deg);
+  margin-bottom: 18px;
+}
+.photo-frame img {
+  display: block;
+  width: 100%;
+  max-height: 44vh;
+  object-fit: contain;
+  background: #0b1020;
+  border-radius: 2px;
+}
+.photo-note {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 4px 4px 2px;
+  border: none;
+  border-bottom: 1px dashed rgba(90, 70, 48, 0.35);
+  background: transparent;
+  color: #3b2d26;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', serif;
+  font-style: italic;
+  font-size: 14px;
+  text-align: center;
+  outline: none;
+  box-sizing: border-box;
+}
+.photo-note::placeholder {
+  color: rgba(90, 70, 48, 0.45);
+  font-style: normal;
+}
+.photo-note:focus {
+  border-bottom-color: rgba(170, 118, 42, 0.85);
+}
+
 @media (max-width: 720px) {
   #hint {
     display: none;

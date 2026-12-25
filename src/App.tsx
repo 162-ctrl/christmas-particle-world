@@ -65,6 +65,30 @@ function makeId(): string {
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+const NOTES_KEY = 'cpw.photo.notes.v1';
+function loadPhotoNotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(NOTES_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function savePhotoNotes(notes: Record<string, string>): void {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    /* 隐私模式写不了就只在本轮生效 */
+  }
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<ParticleWorld | null>(null);
@@ -114,6 +138,8 @@ export default function App() {
   const toggleFocusRef = useRef<(id: string) => void>(() => {});
   const openBlindBoxRef = useRef<(id: number) => void>(() => {});
   const [blessing, setBlessing] = useState<Blessing | null>(null);
+  const [photoBox, setPhotoBox] = useState<{ boxId: number; photoId: string } | null>(null);
+  const [photoNotes, setPhotoNotes] = useState<Record<string, string>>(() => loadPhotoNotes());
 
   itemsRef.current = items;
 
@@ -398,12 +424,20 @@ export default function App() {
   const openBlindBox = useCallback(
     (boxId: number) => {
       worldRef.current?.openBox(boxId);
+      const item = items[boxId];
+      if (item) {
+        setPhotoBox({ boxId, photoId: item.stored.id });
+        setBlessing(null);
+        ambience.chime();
+        flash('拆开了一个装满回忆的礼物盒');
+        return;
+      }
       const note = BLESSINGS[boxId % BLESSINGS.length];
       setBlessing(note);
       ambience.chime();
       flash('拆开了一个圣诞盲盒');
     },
-    [flash],
+    [flash, items],
   );
   openBlindBoxRef.current = openBlindBox;
 
@@ -768,6 +802,7 @@ export default function App() {
   }, [importFiles]);
 
   const hasPhotos = items.length > 0;
+  const boxItem = photoBox ? items.find((i) => i.stored.id === photoBox.photoId) ?? null : null;
 
   return (
     <>
@@ -1178,6 +1213,35 @@ export default function App() {
             <h2>{blessing.title}</h2>
             <p>{blessing.text}</p>
             <button onClick={() => setBlessing(null)}>收下这份祝福</button>
+          </div>
+        </div>
+      )}
+
+      {photoBox && boxItem && (
+        <div className="blessing-backdrop" onClick={() => setPhotoBox(null)}>
+          <div className="blessing-card photo-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="blessing-kicker">🎁 圣诞礼物盒 · 已拆开</div>
+            <div className="photo-frame">
+              <img
+                src={boxItem.url}
+                alt={photoNotes[boxItem.stored.id] || boxItem.stored.name || '圣诞照片'}
+              />
+              <input
+                className="photo-note"
+                value={photoNotes[boxItem.stored.id] ?? ''}
+                placeholder="写一句备注…"
+                maxLength={80}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPhotoNotes((prev) => {
+                    const next = { ...prev, [boxItem.stored.id]: v };
+                    savePhotoNotes(next);
+                    return next;
+                  });
+                }}
+              />
+            </div>
+            <button onClick={() => setPhotoBox(null)}>收好这份回忆</button>
           </div>
         </div>
       )}

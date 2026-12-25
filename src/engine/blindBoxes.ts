@@ -92,7 +92,7 @@ function drawBox(kind: number): HTMLCanvasElement {
   return cv;
 }
 
-/** 像照片一样自然地围绕圣诞树悬浮 6 只盲盒（光晕减弱、尺寸偏小，不抢画面） */
+/** 像照片一样自然地围绕圣诞树悬浮的一圈礼物盒（数量多、尺寸偏小，不抢画面） */
 export function createBlindBoxes(): BlindBox[] {
   const out: BlindBox[] = [];
   const textures: THREE.Texture[] = [];
@@ -102,13 +102,14 @@ export function createBlindBoxes(): BlindBox[] {
     tex.needsUpdate = true;
     textures.push(tex);
   }
-  const GA = 2.39996;
-  for (let i = 0; i < 6; i++) {
-    const angle = i * GA + 1.8;
-    const shell = 7.9 + (i % 2) * 0.85;
+  const COUNT = 16;
+  const arc = Math.PI * 0.95;
+  for (let i = 0; i < COUNT; i++) {
+    const angle = -arc / 2 + (i / (COUNT - 1)) * arc + 0.15;
+    const shell = 6.0 + (i % 3) * 0.6;
     const x = Math.sin(angle) * shell;
-    const z = Math.cos(angle) * shell * 0.86;
-    const y = -1.4 + ((i * 0.6180339) % 1) * 3.4;
+    const z = Math.cos(angle) * shell * 0.84;
+    const y = -1.3 + ((i * 0.6180339) % 1) * 4.0;
     const baseScale = 0.3 + (i % 3) * 0.03;
     const mat = new THREE.SpriteMaterial({
       map: textures[i % textures.length],

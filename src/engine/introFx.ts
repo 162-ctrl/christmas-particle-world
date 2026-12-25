@@ -170,6 +170,38 @@ const burstFrag = /* glsl */ `
   }
 `;
 
+const starBurstVert = /* glsl */ `
+  uniform float uTime;
+  uniform float uStart;
+  uniform float uLife;
+  attribute vec3 aDir;
+  attribute float aSpeed;
+  attribute float aDelay;
+  attribute float aEnd;
+  attribute vec3 aColor;
+  varying vec3 vColor;
+  varying float vA;
+  void main() {
+    float age = clamp((uTime - uStart - aDelay) / uLife, 0.0, 1.0);
+    float ease = 1.0 - pow(1.0 - age, 3.0);
+    float tail = mix(0.35, 1.0, aEnd);
+    vec3 p = aDir * aSpeed * ease * tail;
+    p.y -= age * age * 0.5;
+    vec4 mv = modelViewMatrix * vec4(p + vec3(0.0, 1.5, 1.4), 1.0);
+    gl_Position = projectionMatrix * mv;
+    vColor = aColor;
+    vA = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.5, 1.0, age));
+  }
+`;
+
+const starBurstFrag = /* glsl */ `
+  varying vec3 vColor;
+  varying float vA;
+  void main() {
+    gl_FragColor = vec4(vColor, vA * 0.85);
+  }
+`;
+
 export function createIntroFx(): IntroFx {
   const group = new THREE.Group();
   const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -293,6 +325,75 @@ export function createIntroFx(): IntroFx {
   burst.frustumCulled = false;
   group.add(burst);
 
+  /* ---------------- 紫粉星爆（中心亮点 + 放射光条 + 紫雾） ---------------- */
+  const STAR_RAYS = 260;
+  const sbPos = new Float32Array(STAR_RAYS * 2 * 3);
+  const sbDir = new Float32Array(STAR_RAYS * 2 * 3);
+  const sbSpeed = new Float32Array(STAR_RAYS * 2);
+  const sbDelay = new Float32Array(STAR_RAYS * 2);
+  const sbEnd = new Float32Array(STAR_RAYS * 2);
+  const sbColor = new Float32Array(STAR_RAYS * 2 * 3);
+  for (let i = 0; i < STAR_RAYS; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const e = (Math.random() - 0.5) * 1.15;
+    const dx = Math.cos(a) * Math.cos(e);
+    const dy = Math.sin(e);
+    const dz = Math.sin(a) * Math.cos(e) * 0.55;
+    const speed = 1.3 + Math.random() * 3.8;
+    const delay = Math.random() * 0.55;
+    const tone = Math.random();
+    const r = 0.72 + 0.28 * tone;
+    const g = 0.22 + 0.42 * tone;
+    const b = 1.0;
+    for (let k = 0; k < 2; k++) {
+      const idx = i * 2 + k;
+      sbDir[idx * 3] = dx;
+      sbDir[idx * 3 + 1] = dy;
+      sbDir[idx * 3 + 2] = dz;
+      sbSpeed[idx] = speed;
+      sbDelay[idx] = delay;
+      sbEnd[idx] = k;
+      sbColor[idx * 3] = r;
+      sbColor[idx * 3 + 1] = g;
+      sbColor[idx * 3 + 2] = b;
+    }
+  }
+  const sbGeo = new THREE.BufferGeometry();
+  sbGeo.setAttribute('position', new THREE.BufferAttribute(sbPos, 3));
+  sbGeo.setAttribute('aDir', new THREE.BufferAttribute(sbDir, 3));
+  sbGeo.setAttribute('aSpeed', new THREE.BufferAttribute(sbSpeed, 1));
+  sbGeo.setAttribute('aDelay', new THREE.BufferAttribute(sbDelay, 1));
+  sbGeo.setAttribute('aEnd', new THREE.BufferAttribute(sbEnd, 1));
+  sbGeo.setAttribute('aColor', new THREE.BufferAttribute(sbColor, 3));
+  const sbMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uStart: { value: 6.05 },
+      uLife: { value: 2.7 },
+    },
+    vertexShader: starBurstVert,
+    fragmentShader: starBurstFrag,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const starBurst = new THREE.LineSegments(sbGeo, sbMat);
+  starBurst.frustumCulled = false;
+  group.add(starBurst);
+
+  const starCloudMat = new THREE.SpriteMaterial({
+    map: nebTex,
+    color: new THREE.Color(0.86, 0.36, 1.0),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0,
+  });
+  const starCloud = new THREE.Sprite(starCloudMat);
+  starCloud.position.set(0, 1.5, 0.8);
+  starCloud.scale.set(15, 11, 1);
+  group.add(starCloud);
+
   /* ---------------- 冰面反光与外扩涟漪 ---------------- */
   const glowGeo = new THREE.PlaneGeometry(17, 17, 1, 1);
   const glowMat = new THREE.ShaderMaterial({
@@ -338,12 +439,16 @@ export function createIntroFx(): IntroFx {
     glowMat.uniforms.uTime.value = t;
     burstMat.uniforms.uTime.value = t;
     burstMat.uniforms.uPixelRatio.value = window.devicePixelRatio || 1;
+    sbMat.uniforms.uTime.value = t;
     const active = enabled && t < 16.5;
 
     if (!active) {
       snow.visible = false;
       for (const r of rings) r.visible = false;
       burst.visible = false;
+      starBurst.visible = false;
+      starCloud.visible = false;
+      starCloudMat.opacity = 0;
       for (const n of nebula) n.visible = false;
       for (const s of smalls) s.sprite.visible = false;
       glowMat.uniforms.uRipple.value = 0;
@@ -391,6 +496,13 @@ export function createIntroFx(): IntroFx {
     // 爆散粒子：5.3s 起 3.4s
     burst.visible = t > 5.25 && t < 9.8;
 
+    // 紫粉星爆：6.05s 起 2.7s
+    starBurst.visible = t > 5.95 && t < 9.15;
+    const cloudOp = smooth(5.9, 6.6, t) * (1 - smooth(8.1, 9.2, t));
+    starCloud.visible = cloudOp > 0.003;
+    starCloudMat.opacity = cloudOp * 0.72;
+    starCloudMat.rotation = t * 0.12;
+
     // 涟漪：5.5s 起
     const rippleEnv = smooth(5.4, 6.4, t) * (1 - smooth(10.2, 11.6, t));
     glowMat.uniforms.uRipple.value = rippleEnv;
@@ -427,6 +539,9 @@ export function createIntroFx(): IntroFx {
       for (const s of smalls) s.mat.dispose();
       burstGeo.dispose();
       burstMat.dispose();
+      sbGeo.dispose();
+      sbMat.dispose();
+      starCloudMat.dispose();
       glowGeo.dispose();
       glowMat.dispose();
       ringGeo.dispose();
