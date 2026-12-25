@@ -81,7 +81,8 @@ const cardFrag = /* glsl */ `
     // 相框：照片外的那圈画成暖白纸卡，并且保持不透明
     float frameAmt = (1.0 - inPhoto) * step(0.01, uFrame);
     col = mix(col, vec3(0.95, 0.93, 0.88), frameAmt);
-    alpha = mix(alpha, keep * uOpacity, frameAmt);
+    // 相框是干净的纸卡（不参与边缘星尘打散），只在最外沿 2% 轻微柔化
+    alpha = mix(alpha, smoothstep(0.0, 0.018, min(d.x, d.y)) * uOpacity, frameAmt);
     gl_FragColor = vec4(col, alpha);
   }
 `;

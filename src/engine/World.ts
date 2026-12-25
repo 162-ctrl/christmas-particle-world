@@ -176,7 +176,7 @@ export class ParticleWorld {
     }
     this.props = [];
     if (id === 'tree') {
-      this.props = createProps(ParticleWorld.isMobile() ? 10 : 16);
+      this.props = createProps(ParticleWorld.isMobile() ? 18 : 32);
       for (const p of this.props) this.stage.add(p.sprite);
     }
 
@@ -681,7 +681,7 @@ export class ParticleWorld {
       m.uTime.value = now;
 
       // 开场结束后光带降到 0.62：留作圣诞树的"灯串"，但不压过照片
-      const settled = t > 6.0 ? 0.5 : 0.9;
+      const settled = t > 6.0 ? 0.78 : 1.0;
       if (!this.introOn) {
         m.uUnroll.value = 1;
         m.uAlpha.value = settled * (t > 6.0 ? 0.7 : 0.95);

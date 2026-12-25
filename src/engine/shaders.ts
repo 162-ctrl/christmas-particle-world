@@ -55,7 +55,7 @@ export const decorVert = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(aSize * uPixelRatio * 46.0 / max(1.0, -mv.z), 1.0, 9.0 * uPixelRatio);
+    gl_PointSize = clamp(aSize * uPixelRatio * 32.0 / max(1.0, -mv.z), 1.0, 6.5 * uPixelRatio);
   }
 `;
 
@@ -69,7 +69,7 @@ export const decorFrag = /* glsl */ `
     if (d > 1.0) discard;
     float a = exp(-d * d * 8.5);
     // 粒子重叠很多，需要逐点压暗，否则叠加后会糊成白色
-    gl_FragColor = vec4(vColor * 0.54, a * vA * uFade);
+    gl_FragColor = vec4(vColor * 0.48, a * vA * uFade);
   }
 `;
 

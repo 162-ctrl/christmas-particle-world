@@ -213,25 +213,41 @@ function treeDecor(): DecorSet {
     const r = maxR * depth;
     const front = depth;
     const light = Math.random();
-    if (light < 0.06) {
+    if (light < 0.085) {
       // 暖色彩灯
       const warm = Math.random();
       push(out, Math.cos(a) * r, y, Math.sin(a) * r,
         1.0, 0.68 + warm * 0.22, 0.28 + warm * 0.3, 2.9 + front * 2.3, Math.random());
-    } else if (light < 0.105) {
+    } else if (light < 0.16) {
       // 少量彩色挂饰
       const c = [
         [1.0, 0.34, 0.4],
         [0.42, 0.78, 1.0],
         [1.0, 0.55, 0.9],
-      ][(Math.random() * 3) | 0];
+        [1.0, 0.84, 0.46],
+      ][(Math.random() * 4) | 0];
       push(out, Math.cos(a) * r, y, Math.sin(a) * r, c[0], c[1], c[2], 2.9, Math.random());
     } else {
-      // 松枝：冷绿，越靠外越暗
+      // 松枝：冰蓝白（参考视频里的雪松质感），越靠外越暗
       const shade = 0.3 + 0.74 * front;
       push(out, Math.cos(a) * r, y, Math.sin(a) * r,
-        0.07 * shade, 0.68 * shade, 0.37 * shade, 1.45 + front * 1.65, Math.random());
+        0.22 * shade, 0.76 * shade, 1.0 * shade, 1.45 + front * 1.65, Math.random());
     }
+  }
+  // 环绕树身的星尘彩屑：让画面像参考视频那样"闪"起来
+  const dustColors = [
+    [0.82, 0.94, 1.0],
+    [0.55, 0.8, 1.0],
+    [1.0, 0.86, 0.6],
+    [1.0, 0.62, 0.74],
+  ];
+  for (let i = 0; i < 3000; i++) {
+    const a = Math.random() * TAU;
+    const r = 2.2 + Math.pow(Math.random(), 0.72) * 8.4;
+    const y = -4.4 + Math.random() * 10.2;
+    const c = dustColors[(Math.random() * dustColors.length) | 0];
+    push(out, Math.cos(a) * r, y, Math.sin(a) * r * 0.72 - 0.8,
+      c[0], c[1], c[2], 1.3 + Math.random() * 2.6, Math.random());
   }
   // 树顶星
   for (let i = 0; i < 260; i++) {
