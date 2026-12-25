@@ -27,6 +27,20 @@ interface Item {
   url: string;
 }
 
+interface Blessing {
+  title: string;
+  text: string;
+}
+
+const BLESSINGS: Blessing[] = [
+  { title: '平安喜乐', text: '愿你这一整个冬天，都被温柔和星光包围。' },
+  { title: '圣诞快乐', text: '愿所有美好都像雪花一样，悄悄落在你身边。' },
+  { title: '心想事成', text: '今年许下的愿望，来年都会一一实现。' },
+  { title: '万事胜意', text: '愿你所念皆如愿，所行皆坦途。' },
+  { title: '岁岁欢愉', text: '愿你眼里有光，心中有爱，四季都暖。' },
+  { title: '好运常伴', text: '愿好运像星星一样，每晚都陪着你。' },
+];
+
 function makeId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -62,6 +76,7 @@ export default function App() {
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const handTargetRef = useRef<string | null>(null);
+  const handBoxTargetRef = useRef<number | null>(null);
   /** 手势"悬停停留"选择：光标停在同一张照片上的累计时间 */
   const hoverRef = useRef<{ id: string | null; ms: number; out: number }>({ id: null, ms: 0, out: 0 });
   // 左手上一帧的掌心 x：左右移动的差值用来转动场景
@@ -71,6 +86,8 @@ export default function App() {
   const embedRef = useRef(0.55);
   /** 点选聚焦的稳定引用（世界初始化时就要绑定事件，不能等回调重建） */
   const toggleFocusRef = useRef<(id: string) => void>(() => {});
+  const openBlindBoxRef = useRef<(id: number) => void>(() => {});
+  const [blessing, setBlessing] = useState<Blessing | null>(null);
 
   itemsRef.current = items;
 
@@ -157,6 +174,11 @@ export default function App() {
       // 拖拽旋转不应该误触发聚焦
       if (moved > 9 || performance.now() - down.t > 700) return;
       const { nx, ny } = norm(e);
+      const boxId = world.pickBox(nx, ny);
+      if (boxId !== null) {
+        openBlindBoxRef.current(boxId);
+        return;
+      }
       const id = world.pickAt(nx, ny, 1.0);
       if (id) toggleFocusRef.current(id);
     };
@@ -165,7 +187,7 @@ export default function App() {
       const { nx, ny } = norm(e);
       // 指针位置的粒子排斥场
       world.setPointerNdc(nx * 2 - 1, -(ny * 2 - 1));
-      canvas.style.cursor = world.pickAt(nx, ny, 1.0) ? 'pointer' : 'grab';
+      canvas.style.cursor = world.pickBox(nx, ny) !== null || world.pickAt(nx, ny, 1.0) ? 'pointer' : 'grab';
     };
     const onPointerLeave = () => world.setPointerNdc(null);
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -311,6 +333,18 @@ export default function App() {
   );
   toggleFocusRef.current = toggleFocus;
 
+  const openBlindBox = useCallback(
+    (boxId: number) => {
+      worldRef.current?.openBox(boxId);
+      const note = BLESSINGS[boxId % BLESSINGS.length];
+      setBlessing(note);
+      ambience.chime();
+      flash('拆开了一个圣诞盲盒');
+    },
+    [flash],
+  );
+  openBlindBoxRef.current = openBlindBox;
+
   const exportSnapshot = useCallback(async () => {
     const world = worldRef.current;
     if (!world) return;
@@ -429,7 +463,9 @@ export default function App() {
         ? (world.pickAt(info.pointer.x, info.pointer.y, 1.5) ??
           world.nearestSlot(info.pointer.x, info.pointer.y, 0.36))
         : null;
-    if (cursor && id) cursor.classList.add('target');
+    const boxId = info.pointer && world ? world.pickBox(info.pointer.x, info.pointer.y) : null;
+    handBoxTargetRef.current = boxId;
+    if (cursor && (id || boxId !== null)) cursor.classList.add('target');
     else if (cursor) cursor.classList.remove('target');
     if (id !== handTargetRef.current) {
       handTargetRef.current = id;
@@ -500,6 +536,11 @@ export default function App() {
   const onGesture = useCallback(
     (evt: GestureEvent) => {
       if (evt.type === 'select') {
+        const boxId = handBoxTargetRef.current;
+        if (boxId !== null) {
+          openBlindBox(boxId);
+          return;
+        }
         const id = handTargetRef.current;
         if (id && focusedRef.current === id) clearFocus();
         else if (id) focusPhoto(id);
@@ -513,7 +554,7 @@ export default function App() {
         ambience.whoosh(false);
       }
     },
-    [focusPhoto, clearFocus],
+    [focusPhoto, clearFocus, openBlindBox],
   );
 
   const hands = useHandControl({
@@ -679,6 +720,7 @@ export default function App() {
                 <h3>鼠标 / 触屏</h3>
                 <ul>
                   <li>点照片 → 聚焦；再点一次退出</li>
+                  <li>点树上的「?」盲盒 → 拆开一句圣诞祝福</li>
                   <li>拖拽旋转、滚轮或双指缩放</li>
                   <li>空格 散开 / 归位，R 复位，Esc 退出聚焦</li>
                   <li>底部切换五个场景，缩略图可单张删除</li>
@@ -964,6 +1006,17 @@ export default function App() {
           <div className="box">
             <h2>松手即可加入</h2>
             <p>照片会在本地载入 · 数据只留在这台电脑</p>
+          </div>
+        </div>
+      )}
+
+      {blessing && (
+        <div className="blessing-backdrop" onClick={() => setBlessing(null)}>
+          <div className="blessing-card" onClick={(e) => e.stopPropagation()}>
+            <div className="blessing-kicker">🎁 圣诞盲盒 · 已拆开</div>
+            <h2>{blessing.title}</h2>
+            <p>{blessing.text}</p>
+            <button onClick={() => setBlessing(null)}>收下这份祝福</button>
           </div>
         </div>
       )}

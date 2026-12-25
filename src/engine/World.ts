@@ -10,6 +10,7 @@ import { SCENES, sceneDecor, slotTransform, type SceneId } from './scenes';
 import { createProps, updateProps, type PropSprite } from './props';
 import { createAurora, createMountains, type Aurora, type Mountains } from './worldscape';
 import { createRibbon, starTexture, type Ribbon } from './ribbon';
+import { createBlindBoxes, disposeBlindBoxes, updateBlindBoxes, type BlindBox } from './blindBoxes';
 
 export interface SlotEntry {
   id: string;
@@ -58,6 +59,7 @@ export class ParticleWorld {
   private decor: { points: THREE.Points; mat: THREE.ShaderMaterial } | null = null;
   private props: PropSprite[] = [];
   private propsFade = 1;
+  private blindBoxes: BlindBox[] = [];
   private worldscape: { aurora: Aurora; mountains: Mountains } | null = null;
   /** 开场用的光环螺旋 + 星星 */
   private ribbon: Ribbon | null = null;
@@ -81,6 +83,7 @@ export class ParticleWorld {
   private readonly pointerPlane = new THREE.Plane();
   private readonly camDir = new THREE.Vector3();
   private readonly slotWorld = new THREE.Vector3();
+  private readonly boxScreen = new THREE.Vector3();
   private readonly origin = new THREE.Vector3(0, 0, 0);
 
   constructor(canvas: HTMLCanvasElement, opts: { onFps?: (fps: number) => void } = {}) {
@@ -169,6 +172,17 @@ export class ParticleWorld {
   }
 
   private buildDecor(id: SceneId): void {
+    // 圣诞树上的"祝福盲盒"只在树场景出现
+    for (const b of this.blindBoxes) {
+      this.stage.remove(b.sprite);
+      b.material.dispose();
+      b.material.map?.dispose();
+    }
+    this.blindBoxes = [];
+    if (id === 'tree') {
+      this.blindBoxes = createBlindBoxes();
+      for (const b of this.blindBoxes) this.stage.add(b.sprite);
+    }
     // 装饰小物只在圣诞树场景出现（其它场景保持纯净）
     for (const p of this.props) {
       this.stage.remove(p.sprite);
@@ -483,6 +497,35 @@ export class ParticleWorld {
     return best;
   }
 
+  /** 命中圣诞树上的祝福盲盒（屏幕归一化坐标），返回盲盒 id */
+  pickBox(nx: number, ny: number, pad = 1): number | null {
+    if (this.sceneId !== 'tree') return null;
+    let best: number | null = null;
+    let bestD = Infinity;
+    const radiusPx = 42 * pad;
+    for (const b of this.blindBoxes) {
+      b.sprite.getWorldPosition(this.worldPos);
+      this.boxScreen.copy(this.worldPos).project(this.camera);
+      if (this.boxScreen.z > 1) continue;
+      const sx = (this.boxScreen.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-this.boxScreen.y * 0.5 + 0.5) * window.innerHeight;
+      const d = Math.hypot(sx - nx * window.innerWidth, sy - ny * window.innerHeight);
+      if (d < radiusPx && d < bestD) {
+        bestD = d;
+        best = b.id;
+      }
+    }
+    return best;
+  }
+
+  /** 拆开一个祝福盲盒：播放脉冲并标记已拆 */
+  openBox(id: number): void {
+    const box = this.blindBoxes.find((b) => b.id === id);
+    if (!box) return;
+    box.opened = true;
+    box.pulse = 1;
+  }
+
   /** 把当前画面导出一张 PNG（重渲染一帧后立刻抓取，避免拿到空缓冲） */
   async capture(): Promise<Blob | null> {
     // 导出时给一个不透明的深色底，否则半透明粒子叠在透明画布上会发灰发白
@@ -726,6 +769,7 @@ export class ParticleWorld {
       this.propsFade += (fadeTarget - this.propsFade) * Math.min(1, dt * 3.2);
       updateProps(this.props, now, this.propsFade);
     }
+    if (this.blindBoxes.length) updateBlindBoxes(this.blindBoxes, now, dt);
 
     // 手势轻推：整层（装饰粒子 + 照片）一起偏转，形状不变
     const swayK = Math.min(1, dt * 3.2);
@@ -892,6 +936,8 @@ export class ParticleWorld {
       this.decor.mat.dispose();
       this.decor = null;
     }
+    disposeBlindBoxes(this.blindBoxes);
+    this.blindBoxes = [];
     for (const s of this.slots) s.photo.dispose();
     this.slots = [];
     this.composer.dispose();
